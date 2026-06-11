@@ -8,70 +8,104 @@ interface Props {
   settings: Settings;
 }
 
-export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings }, ref) => {
+const WIDTH = 32; // chars per line (58mm thermal ~ 32 cols)
+
+function divider() {
+  return "-".repeat(WIDTH);
+}
+
+function center(text: string) {
+  const t = text.trim();
+  if (t.length >= WIDTH) return t;
+  const pad = Math.floor((WIDTH - t.length) / 2);
+  return " ".repeat(pad) + t;
+}
+
+function twoCols(left: string, right: string) {
+  const space = Math.max(1, WIDTH - left.length - right.length);
+  if (left.length + right.length >= WIDTH) {
+    return left + "\n" + " ".repeat(Math.max(0, WIDTH - right.length)) + right;
+  }
+  return left + " ".repeat(space) + right;
+}
+
+function buildReceiptText(order: Order, settings: Settings): string {
   const date = new Date(order.createdAt);
+  const lines: string[] = [];
+
+  lines.push(center(settings.storeName));
+  lines.push(
+    center(
+      `${date.toLocaleDateString("pt-BR")} ${date.toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`,
+    ),
+  );
+  lines.push(center(`COMANDA #${order.number}`));
+  lines.push(divider());
+
+  if (order.customerName) {
+    lines.push(`Cliente: ${order.customerName}`);
+    lines.push(divider());
+  }
+
+  if (order.whatsappText) {
+    lines.push("Pedido original:");
+    lines.push(order.whatsappText.trim());
+    lines.push(divider());
+  }
+
+  lines.push("Resumo do pedido:");
+  for (const it of order.items) {
+    lines.push(`${it.qty}x ${it.name} - ${formatBRL(it.unitPrice)}`);
+    if (it.notes) lines.push(`   obs: ${it.notes}`);
+  }
+  lines.push(divider());
+
+  lines.push(twoCols("TOTAL:", formatBRL(order.total)));
+
+  if (order.paymentMethod) {
+    lines.push(`Pagto: ${PAYMENT_LABELS[order.paymentMethod]}`);
+  }
+
+  if (order.notes) {
+    lines.push(divider());
+    lines.push("Obs:");
+    lines.push(order.notes);
+  }
+
+  if (settings.footerText) {
+    lines.push(divider());
+    lines.push(center(settings.footerText));
+  }
+
+  lines.push("");
+  lines.push("");
+  return lines.join("\n");
+}
+
+export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings }, ref) => {
+  const text = buildReceiptText(order, settings);
   return (
-    <div ref={ref} className="print-receipt bg-white text-black mx-auto" style={{ width: "58mm", padding: "2mm", fontFamily: "'Courier New', monospace", fontSize: 15, lineHeight: 1.4, fontWeight: 700, color: "#000" }}>
-      {settings.logoDataUrl && (
-        <div style={{ textAlign: "center", marginBottom: 4 }}>
-          <img src={settings.logoDataUrl} alt="logo" style={{ maxWidth: "40mm", maxHeight: "20mm", display: "inline-block" }} />
-        </div>
-      )}
-      <div style={{ textAlign: "center", fontWeight: 900, fontSize: 18 }}>{settings.storeName}</div>
-      <div style={{ textAlign: "center", fontSize: 13, fontWeight: 700 }}>
-        {date.toLocaleDateString("pt-BR")} {date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
-      </div>
-      <div style={{ textAlign: "center", fontWeight: 900, marginTop: 4, fontSize: 17 }}>COMANDA #{order.number}</div>
-      <Divider />
-      {order.customerName && (
-        <>
-          <div><b>Cliente:</b> {order.customerName}</div>
-          <Divider />
-        </>
-      )}
-      <div style={{ fontWeight: 900, marginBottom: 2, fontSize: 16 }}>ITENS</div>
-      {order.items.map((it) => (
-        <div key={it.id} style={{ marginBottom: 4 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}>
-            <span style={{ flex: 1, paddingRight: 4 }}>{it.qty}x {it.name}</span>
-            <span>{formatBRL(it.qty * it.unitPrice)}</span>
-          </div>
-          {it.notes && <div style={{ fontSize: 13, fontStyle: "italic", paddingLeft: 8, fontWeight: 700 }}>↳ {it.notes}</div>}
-        </div>
-      ))}
-      <Divider />
-      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 900, fontSize: 18 }}>
-        <span>TOTAL</span><span>{formatBRL(order.total)}</span>
-      </div>
-      {order.paymentMethod && (
-        <div style={{ marginTop: 2 }}><b>Pagto:</b> {PAYMENT_LABELS[order.paymentMethod]}</div>
-      )}
-      {order.notes && (
-        <>
-          <Divider />
-          <div style={{ fontWeight: 700 }}>Obs:</div>
-          <div style={{ whiteSpace: "pre-wrap" }}>{order.notes}</div>
-        </>
-      )}
-      {order.whatsappText && (
-        <>
-          <Divider />
-          <div style={{ fontWeight: 900 }}>Pedido original:</div>
-          <div style={{ whiteSpace: "pre-wrap", fontSize: 13, fontWeight: 700 }}>{order.whatsappText}</div>
-        </>
-      )}
-      {settings.footerText && (
-        <>
-          <Divider />
-          <div style={{ textAlign: "center", whiteSpace: "pre-wrap" }}>{settings.footerText}</div>
-        </>
-      )}
-      <div style={{ height: 12 }} />
+    <div ref={ref} className="print-receipt">
+      <pre
+        style={{
+          fontFamily: "'Courier New', monospace",
+          fontSize: 14,
+          fontWeight: 700,
+          color: "#000",
+          background: "#fff",
+          margin: 0,
+          padding: "2mm",
+          whiteSpace: "pre-wrap",
+          wordBreak: "break-word",
+          lineHeight: 1.35,
+        }}
+      >
+        {text}
+      </pre>
     </div>
   );
 });
 Receipt.displayName = "Receipt";
-
-function Divider() {
-  return <div style={{ borderTop: "1px dashed #000", margin: "4px 0" }} />;
-}
