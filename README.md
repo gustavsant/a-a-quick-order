@@ -7,8 +7,11 @@ serviço na nuvem:
   com a impressora térmica.
 - **Os celulares são terminais.** Conectados no mesmo Wi-Fi, abrem o sistema pelo navegador e
   fazem pedidos. Tudo que muda em um aparelho aparece **na hora** em todos os outros.
-- **Impressão direta.** A comanda sai na impressora térmica sem abrir a janela de impressão —
-  inclusive quando o pedido foi feito no celular.
+- **Comanda aberta (conta do hóspede).** A comanda é aberta uma vez e vai acumulando o consumo:
+  lance itens quando quiser, altere quantidades, cancele itens — até o hóspede pagar, mesmo dias
+  depois.
+- **Impressão direta.** Pedidos da cozinha e a conferência saem na impressora térmica sem abrir a
+  janela de impressão — inclusive quando lançados no celular.
 - **Cada instalação é um restaurante.** Nome, logo, cor, cardápio e impressora são configurados
   pela própria tela. Para outro restaurante, é só instalar outra cópia.
 
@@ -18,10 +21,34 @@ serviço na nuvem:
   Tablet ────────────┘            (servidor + banco) └── data/quick-order.db
 ```
 
+## Como funciona a comanda
+
+1. **Nova Comanda** — informe o hóspede, quarto ou mesa. Pode já lançar o primeiro pedido ou
+   abrir vazia. Não se paga aqui e nada é impresso além do pedido da cozinha.
+2. **Lançar itens** — na página da comanda (ou em **Abertas → Lançar**), toque nos itens do
+   cardápio. Itens marcados como **"Para cozinha"** abrem o campo de observação ("sem sal",
+   "bem passado"…). Ao confirmar, sai o **Pedido** na impressora.
+3. **Alterar / cancelar** — toque num item da comanda para mudar a quantidade, a observação ou
+   cancelar. Se for item da cozinha, ela recebe o acréscimo, a alteração ou o **CANCELAMENTO**.
+4. **Conferência** — quando o hóspede for pagar, imprima a conferência: valores unitários,
+   totais, subtotal, taxa de serviço e, em destaque, o **total com serviço**.
+5. **Fechar conta** — escolha a forma de pagamento (e se cobra a taxa de serviço). A comanda vai
+   para o histórico; dá para reabrir se precisar.
+
+### Duas impressões
+
+| Impressão       | Quando sai                                                             | O que mostra                                                                                       |
+| --------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Pedido**      | Automaticamente ao lançar itens "Para cozinha" (ou reimpressão manual) | Só os itens da cozinha, em letra grande, com as observações. **Sem valores.**                      |
+| **Conferência** | Quando alguém pede (botão "Imprimir conferência")                      | Itens com valor unitário e total, subtotal, taxa de serviço e o **total com serviço** em destaque. |
+
+A taxa de serviço (padrão 10%) é configurada em **Configurações → Restaurante**. O que vai para a
+cozinha é marcado em **Configurações → Cardápio → "Para cozinha"**.
+
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.0.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.1.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, **permita em redes privadas** — senão os celulares
@@ -74,9 +101,9 @@ Use **Imprimir teste**. Se os acentos saírem trocados, mude a opção **Acentua
 (CP850 → CP860 → Sem acentos). Funciona com impressoras ESC/POS de 58 mm e 80 mm (Epson, Elgin,
 Bematech, Knup, Tanca, POS-58/80 genéricas…).
 
-Ative **"Imprimir toda comanda nova automaticamente"** para que todo pedido feito nos celulares
-saia na cozinha/balcão na hora. Se a impressora falhar (sem papel, desligada), todos os aparelhos recebem
-o aviso.
+Com **"Imprimir pedidos da cozinha automaticamente"** ligado (padrão), todo item da cozinha
+lançado — no PC ou no celular — sai na impressora na hora. A conferência só imprime quando alguém
+pedir. Se a impressora falhar (sem papel, desligada), todos os aparelhos recebem o aviso.
 
 ## Outro restaurante / nova instância
 
@@ -111,8 +138,19 @@ comandas.
 
 ## Atualizar
 
-Feche a janela do servidor, extraia o pacote novo por cima da pasta (a pasta `data/`, com as
-comandas, é mantida) e rode o `iniciar.bat` de novo. Se estiver usando o código do GitHub em vez do
+Não precisa reinstalar nem configurar de novo, e **nenhum dado é perdido**:
+
+1. Feche a janela do servidor (a preta, do `iniciar.bat`).
+2. Extraia o pacote novo **por cima da mesma pasta** `QuickOrder` (confirme "substituir arquivos").
+   O pacote não contém a pasta `data/`, então comandas, cardápio, impressora, logo e aparelhos
+   ficam como estavam.
+3. Rode o `iniciar.bat` de novo.
+
+Por segurança, na primeira vez que a versão nova abre ela faz uma cópia do banco em
+`data/backups/antes-da-atualizacao-…db`. Os celulares não precisam de nada: atualizam sozinhos ao
+recarregar a página.
+
+Só o computador-servidor recebe a atualização. Se estiver usando o código do GitHub em vez do
 pacote, apague também a pasta `dist/` para ele recompilar.
 
 ## Desenvolvimento
@@ -133,7 +171,3 @@ Estrutura:
 - `server/` — servidor Node sem dependências nativas: `db.ts` (SQLite via `node:sqlite`),
   `api.ts` (rotas), `events.ts` (tempo real via Server-Sent Events), `printer/` (ESC/POS e envio
   para a impressora), `vite-plugin.ts` (monta a API dentro do `npm run dev`).
-
-Observação: como os celulares acessam por `http://IP` (sem HTTPS), o navegador não libera a
-leitura da área de transferência — no celular, o botão "Colar do WhatsApp" abre o campo de texto
-para você colar manualmente (os itens são reconhecidos ao colar).

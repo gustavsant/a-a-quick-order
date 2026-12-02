@@ -1,15 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import { z } from "zod";
-import type { ServerInfo, Settings } from "../src/lib/types";
+import type { KitchenTicket, Order, ServerInfo, Settings } from "../src/lib/types";
 import { localDateKey } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
-import { ConflictError, Store, type BackupFile } from "./db";
+import { ClosedError, NotFoundError, Store, type BackupFile, type ChangeResult } from "./db";
 import { EventHub } from "./events";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.0.0";
+export const VERSION = "2.1.0";
 
 export interface AppContext {
   store: Store;
@@ -21,7 +21,7 @@ export interface AppContext {
 }
 
 export function createContext(dataDir: string, port: () => number): AppContext {
-  const store = new Store(dataDir);
+  const store = new Store(dataDir, { version: VERSION });
   const hub = new EventHub(() => store.instanceId);
   const auth = new Auth(store);
   const printer = new PrintQueue(store, hub);
@@ -50,36 +50,44 @@ class HttpError extends Error {
 // ------------------------------------------------------------ validação
 const money = z.number().finite().min(0).max(1_000_000);
 const itemSchema = z.object({
-  id: z.string().max(64).optional().default(""),
+  id: z.string().max(64).optional(),
   productId: z.string().max(64).optional(),
   name: z.string().max(200),
-  qty: z.number().int().min(0).max(10_000),
+  qty: z.number().int().min(1).max(10_000),
   unitPrice: money,
   notes: z.string().max(500).optional(),
+  kitchen: z.boolean().optional(),
 });
 const payment = z.enum(["pix", "card", "cash"]);
-const status = z.enum(["pending", "paid", "cancelled"]);
+const rate = z.number().finite().min(0).max(100);
 
 const newOrderSchema = z.object({
   id: z.string().max(64).optional(),
   customerName: z.string().max(200).optional(),
-  whatsappText: z.string().max(20_000).optional(),
-  items: z.array(itemSchema).min(1, "adicione ao menos um item").max(500),
+  items: z.array(itemSchema).max(500),
   notes: z.string().max(2000).optional(),
-  paymentMethod: payment.optional(),
-  paid: z.boolean().optional(),
-  print: z.boolean().optional(),
+});
+
+const addItemsSchema = z.object({ items: z.array(itemSchema).min(1).max(500) });
+
+const itemPatchSchema = z.object({
+  qty: z.number().int().min(0).max(10_000).optional(),
+  notes: z.string().max(500).nullable().optional(),
+  unitPrice: money.optional(),
 });
 
 const orderPatchSchema = z.object({
   customerName: z.string().max(200).nullable().optional(),
-  whatsappText: z.string().max(20_000).nullable().optional(),
-  items: z.array(itemSchema).min(1).max(500).optional(),
   notes: z.string().max(2000).nullable().optional(),
-  status: status.optional(),
-  paymentMethod: payment.nullable().optional(),
-  expectedUpdatedAt: z.string().optional(),
-  print: z.boolean().optional(),
+});
+
+const closeSchema = z.object({ paymentMethod: payment, serviceRate: rate });
+
+const printSchema = z.object({
+  kind: z.enum(["conferencia", "pedido"]),
+  ticket: z.number().int().min(1).optional(),
+  /** só para a conferência: taxa escolhida ao fechar (ex.: hóspede recusou os 10%) */
+  serviceRate: rate.optional(),
 });
 
 const printerSchema = z.object({
@@ -90,10 +98,9 @@ const printerSchema = z.object({
   path: z.string().max(255),
   paperWidth: z.union([z.literal(58), z.literal(80)]),
   encoding: z.enum(["cp850", "cp860", "ascii"]),
-  autoPrint: z.boolean(),
+  kitchenAuto: z.boolean(),
   copies: z.number().int().min(1).max(5),
   printLogo: z.boolean(),
-  printWhatsappText: z.boolean(),
   cut: z.boolean(),
 });
 
@@ -109,11 +116,13 @@ const settingsPatchSchema = z.object({
         price: money,
         custom: z.boolean().optional(),
         category: z.string().max(60).optional(),
+        kitchen: z.boolean().optional(),
       }),
     )
     .max(300)
     .optional(),
   printer: printerSchema.partial().optional(),
+  serviceRate: rate.optional(),
   setupDone: z.boolean().optional(),
   nextOrderNumber: z.number().int().min(1).max(1_000_000_000).optional(),
 });
@@ -229,6 +238,26 @@ export function createApiHandler(ctx: AppContext) {
   const { store, hub, auth, printer } = ctx;
 
   const broadcastOrders = (...ids: string[]) => hub.broadcast({ type: "orders", ids });
+
+  /**
+   * Depois de abrir/lançar/alterar: avisa os aparelhos e, se a alteração gerou
+   * um pedido para a cozinha, manda imprimir. Devolve o que o aparelho precisa saber.
+   */
+  const afterChange = (r: ChangeResult, dev: { id: string; name: string }, notify = true) => {
+    if (r.changed && notify) broadcastOrders(r.order.id);
+    let printQueued = false;
+    if (r.changed && r.ticket && printer.kitchenAuto()) {
+      void printer.printKitchen(r.order, r.ticket, dev.id);
+      printQueued = true;
+    }
+    return { order: r.order, ticket: r.changed ? r.ticket : undefined, printQueued };
+  };
+
+  const ticketOf = (o: Order, n?: number): KitchenTicket => {
+    const t = n ? o.tickets?.find((x) => x.n === n) : o.tickets?.at(-1);
+    if (!t) throw new HttpError(404, "Pedido não encontrado nesta comanda");
+    return t;
+  };
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -352,42 +381,83 @@ export function createApiHandler(ctx: AppContext) {
           return true;
         }
         if (method === "POST") {
-          const body = parse(newOrderSchema, await readBody(req));
-          const { print, ...input } = body;
-          const existed = !!(input.id && store.getOrder(input.id));
-          const order = store.createOrder(input, dev.name);
-          if (!existed) {
+          const input = parse(newOrderSchema, await readBody(req));
+          const r = store.createOrder(input, dev.name);
+          if (r.changed) {
             hub.broadcast({
               type: "orders",
-              ids: [order.id],
+              ids: [r.order.id],
               created: {
-                number: order.number,
+                number: r.order.number,
                 deviceId: dev.id,
                 deviceName: dev.name,
-                total: order.total,
+                customerName: r.order.customerName,
               },
             });
           }
-          const wantPrint = !existed && (print || store.getSettings().printer.autoPrint);
-          const printed = wantPrint && printer.isConfigured();
-          if (printed) void printer.printOrder(order, dev.id);
-          send(res, 201, { order, printQueued: printed });
+          send(res, 201, afterChange(r, dev, false));
           return true;
         }
       }
 
-      const m = p.match(/^\/api\/orders\/([\w-]{1,64})(\/print)?$/);
+      const m = p.match(
+        /^\/api\/orders\/([\w-]{1,64})(?:\/(items|close|cancel|reopen|print)(?:\/([\w-]{1,64}))?)?$/,
+      );
       if (m) {
-        const id = m[1];
-        if (m[2]) {
-          if (method !== "POST") throw new HttpError(405, "Método não suportado");
+        const [, id, action, itemId] = m;
+
+        if (action === "items" && !itemId && method === "POST") {
+          const body = parse(addItemsSchema, await readBody(req));
+          const r = store.addItems(id, body.items, dev.name);
+          if (r.changed) {
+            hub.broadcast({
+              type: "orders",
+              ids: [id],
+              launched: {
+                number: r.order.number,
+                deviceId: dev.id,
+                deviceName: dev.name,
+                customerName: r.order.customerName,
+                count: body.items.reduce((n, it) => n + it.qty, 0),
+              },
+            });
+          }
+          send(res, 200, afterChange(r, dev, false));
+          return true;
+        }
+        if (action === "items" && itemId && (method === "PATCH" || method === "DELETE")) {
+          const patch =
+            method === "DELETE" ? { qty: 0 } : parse(itemPatchSchema, await readBody(req));
+          send(res, 200, afterChange(store.updateItem(id, itemId, patch, dev.name), dev));
+          return true;
+        }
+        if (action === "close" && method === "POST") {
+          const body = parse(closeSchema, await readBody(req));
+          const order = store.closeOrder(id, body.paymentMethod, body.serviceRate);
+          broadcastOrders(id);
+          send(res, 200, { order });
+          return true;
+        }
+        if ((action === "cancel" || action === "reopen") && method === "POST") {
+          const order = store.setStatus(id, action === "cancel" ? "cancelled" : "pending");
+          broadcastOrders(id);
+          send(res, 200, { order });
+          return true;
+        }
+        if (action === "print" && method === "POST") {
+          const body = parse(printSchema, await readBody(req));
           const order = store.getOrder(id);
           if (!order) throw new HttpError(404, "Comanda não encontrada");
           if (!printer.isConfigured()) throw new HttpError(409, "Nenhuma impressora configurada");
-          const job = await printer.printOrder(order, dev.id);
+          const job =
+            body.kind === "pedido"
+              ? await printer.printKitchen(order, ticketOf(order, body.ticket), dev.id)
+              : await printer.printBill(order, dev.id, body.serviceRate);
           send(res, job.status === "done" ? 200 : 502, job);
           return true;
         }
+        if (action) throw new HttpError(405, "Método não suportado");
+
         if (method === "GET") {
           const order = store.getOrder(id);
           if (!order) throw new HttpError(404, "Comanda não encontrada");
@@ -395,25 +465,10 @@ export function createApiHandler(ctx: AppContext) {
           return true;
         }
         if (method === "PATCH") {
-          const { expectedUpdatedAt, print, ...patch } = parse(
-            orderPatchSchema,
-            await readBody(req),
-          );
-          let order;
-          try {
-            order = store.updateOrder(id, patch, expectedUpdatedAt);
-          } catch (e) {
-            if (e instanceof ConflictError) {
-              send(res, 409, { error: e.message, current: e.current });
-              return true;
-            }
-            throw e;
-          }
-          if (!order) throw new HttpError(404, "Comanda não encontrada");
-          broadcastOrders(order.id);
-          const printed = !!print && printer.isConfigured();
-          if (printed) void printer.printOrder(order, dev.id);
-          send(res, 200, { order, printQueued: printed });
+          const patch = parse(orderPatchSchema, await readBody(req));
+          const order = store.updateOrder(id, patch);
+          broadcastOrders(id);
+          send(res, 200, { order });
           return true;
         }
         if (method === "DELETE") {
@@ -493,6 +548,8 @@ export function createApiHandler(ctx: AppContext) {
         return true;
       }
       if (e instanceof HttpError) send(res, e.status, { error: e.message });
+      else if (e instanceof NotFoundError) send(res, 404, { error: e.message });
+      else if (e instanceof ClosedError) send(res, 409, { error: e.message, current: e.current });
       else {
         console.error(e);
         send(res, 500, { error: e instanceof Error ? e.message : "Erro interno" });

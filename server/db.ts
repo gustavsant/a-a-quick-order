@@ -9,6 +9,9 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
   DEFAULT_PRINTER,
   DEFAULT_PRODUCTS,
+  DEFAULT_SERVICE_RATE,
+  type KitchenLine,
+  type KitchenTicket,
   type LogoRaster,
   type Order,
   type OrderItem,
@@ -30,6 +33,7 @@ const DEFAULT_SETTINGS: StoredSettings = {
   themeHue: 20,
   products: DEFAULT_PRODUCTS,
   printer: DEFAULT_PRINTER,
+  serviceRate: DEFAULT_SERVICE_RATE,
   setupDone: false,
 };
 
@@ -42,23 +46,55 @@ export interface OrderFilter {
   offset?: number;
 }
 
+/** Item lançado numa comanda (o servidor completa horário, aparelho e cozinha). */
+export interface ItemInput {
+  /** gerado no aparelho: reenviar o mesmo lançamento não duplica o item */
+  id?: string;
+  productId?: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  notes?: string;
+  kitchen?: boolean;
+}
+
 export interface NewOrderInput {
   id?: string;
   customerName?: string;
-  whatsappText?: string;
-  items: OrderItem[];
   notes?: string;
-  paymentMethod?: PaymentMethod;
-  paid?: boolean;
+  items: ItemInput[];
 }
 
 export interface OrderPatch {
   customerName?: string | null;
-  whatsappText?: string | null;
-  items?: OrderItem[];
   notes?: string | null;
-  status?: OrderStatus;
-  paymentMethod?: PaymentMethod | null;
+}
+
+export interface ItemPatch {
+  qty?: number;
+  notes?: string | null;
+  unitPrice?: number;
+}
+
+/** Resultado de uma alteração: a comanda e, se houver, o pedido gerado para a cozinha. */
+export interface ChangeResult {
+  order: Order;
+  ticket?: KitchenTicket;
+  /** false quando a requisição repetiu algo já gravado */
+  changed: boolean;
+}
+
+export class NotFoundError extends Error {}
+
+/** A comanda já foi fechada ou cancelada: não recebe mais itens. */
+export class ClosedError extends Error {
+  constructor(public current: Order) {
+    super(
+      current.status === "paid"
+        ? `A comanda #${current.number} já foi fechada`
+        : `A comanda #${current.number} foi cancelada`,
+    );
+  }
 }
 
 export interface BackupFile {
@@ -70,12 +106,6 @@ export interface BackupFile {
   logo: string | null;
   logoRaster: LogoRaster | null;
   orders: Order[];
-}
-
-export class ConflictError extends Error {
-  constructor(public current: Order) {
-    super("A comanda foi alterada em outro dispositivo");
-  }
 }
 
 /** Evita o aviso "SQLite is an experimental feature" no console. */
@@ -102,7 +132,7 @@ export class Store {
   readonly file: string;
   private stmts = new Map<string, StatementSync>();
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, opts: { version?: string } = {}) {
     silenceSqliteWarning();
     const { DatabaseSync } = process.getBuiltinModule(
       "node:sqlite",
@@ -126,7 +156,8 @@ export class Store {
         payment_method TEXT,
         created_ts INTEGER NOT NULL,
         updated_at TEXT NOT NULL,
-        data TEXT NOT NULL
+        data TEXT NOT NULL,
+        paid_ts INTEGER
       );
       CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_ts);
       CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_ts);
@@ -136,8 +167,53 @@ export class Store {
         created_at TEXT NOT NULL
       );
     `);
+    if (opts.version) this.backupBeforeUpgrade(opts.version);
+    this.migrate();
     if (!this.getMeta("instanceId")) this.setMeta("instanceId", uid());
     if (!this.getMeta("orderCounter")) this.setMeta("orderCounter", "1");
+  }
+
+  /**
+   * Na primeira execução de uma versão nova, guarda uma cópia do banco como
+   * estava antes (data/backups/antes-da-atualizacao-...db).
+   */
+  private backupBeforeUpgrade(version: string) {
+    const prev = this.getMeta("appVersion");
+    if (prev === version) return;
+    const hasData = !!this.db.prepare("SELECT 1 FROM orders LIMIT 1").get() || !!prev;
+    if (hasData) {
+      try {
+        this.snapshotTo(
+          path.join(
+            this.dataDir,
+            "backups",
+            `antes-da-atualizacao-${prev ?? "anterior"}-para-${version}-${localDateKey()}.db`,
+          ),
+        );
+      } catch (e) {
+        console.error("[backup] cópia antes da atualização falhou:", e);
+      }
+    }
+    this.setMeta("appVersion", version);
+  }
+
+  /** Ajustes no banco de versões anteriores (só acrescenta, nunca apaga dados). */
+  private migrate() {
+    const cols = this.db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
+    if (!cols.some((c) => c.name === "paid_ts")) {
+      this.db.exec("ALTER TABLE orders ADD COLUMN paid_ts INTEGER");
+      const rows = this.db.prepare("SELECT id, data FROM orders WHERE status = 'paid'").all() as {
+        id: string;
+        data: string;
+      }[];
+      const upd = this.db.prepare("UPDATE orders SET paid_ts = ? WHERE id = ?");
+      for (const r of rows) {
+        const o = JSON.parse(r.data) as Order;
+        const t = new Date(o.paidAt ?? o.createdAt).getTime();
+        upd.run(Number.isFinite(t) ? t : null, r.id);
+      }
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_orders_paid ON orders(status, paid_ts)");
   }
 
   private stmt(sql: string): StatementSync {
@@ -187,11 +263,18 @@ export class Store {
     } catch {
       /* usa padrão */
     }
+    // campos de versões antigas que não existem mais
+    const {
+      autoPrint: _a,
+      printWhatsappText: _w,
+      ...printer
+    } = (saved.printer ?? {}) as Record<string, unknown>;
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
-      printer: { ...DEFAULT_PRINTER, ...(saved.printer ?? {}) },
+      printer: { ...DEFAULT_PRINTER, ...printer },
       products: saved.products ?? DEFAULT_SETTINGS.products,
+      serviceRate: saved.serviceRate ?? DEFAULT_SERVICE_RATE,
     };
   }
 
@@ -255,6 +338,7 @@ export class Store {
     const search = normalizeText(
       [o.customerName ?? "", String(o.number), ...o.items.map((i) => i.name)].join(" "),
     );
+    const paidTs = o.status === "paid" ? new Date(o.paidAt ?? o.updatedAt).getTime() : NaN;
     const params = [
       o.number,
       o.status,
@@ -265,16 +349,17 @@ export class Store {
       new Date(o.createdAt).getTime(),
       o.updatedAt,
       JSON.stringify(o),
+      Number.isFinite(paidTs) ? paidTs : null,
     ] as const;
     if (insert) {
       this.stmt(
-        `INSERT INTO orders(number, status, customer_name, search, total, payment_method, created_ts, updated_at, data, id)
-         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO orders(number, status, customer_name, search, total, payment_method, created_ts, updated_at, data, paid_ts, id)
+         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(...params, o.id);
     } else {
       this.stmt(
         `UPDATE orders SET number = ?, status = ?, customer_name = ?, search = ?, total = ?,
-           payment_method = ?, created_ts = ?, updated_at = ?, data = ? WHERE id = ?`,
+           payment_method = ?, created_ts = ?, updated_at = ?, data = ?, paid_ts = ? WHERE id = ?`,
       ).run(...params, o.id);
     }
   }
@@ -316,68 +401,186 @@ export class Store {
     return { orders: rows.map((r) => this.rowToOrder(r)), total: agg.n, sum: round2(agg.s) };
   }
 
-  private normalizeItems(items: OrderItem[]): OrderItem[] {
+  /** Completa os itens lançados: cozinha (pelo cardápio), horário e aparelho. */
+  private prepareItems(items: ItemInput[], at: string, by?: string): OrderItem[] {
+    const products = new Map(this.storedSettings().products.map((p) => [p.id, p]));
     return items
       .filter((it) => it.qty > 0 && it.name.trim())
-      .map((it) => ({
-        id: it.id || uid(),
-        productId: it.productId || undefined,
-        name: it.name.trim(),
-        qty: Math.floor(it.qty),
-        unitPrice: round2(Math.max(0, it.unitPrice)),
-        notes: it.notes?.trim() || undefined,
-      }));
+      .map((it) => {
+        const product = it.productId ? products.get(it.productId) : undefined;
+        const kitchen = product ? !!product.kitchen : !!it.kitchen;
+        return {
+          id: it.id || uid(),
+          productId: it.productId || undefined,
+          name: it.name.trim(),
+          qty: Math.floor(it.qty),
+          unitPrice: round2(Math.max(0, it.unitPrice)),
+          notes: it.notes?.trim() || undefined,
+          ...(kitchen ? { kitchen: true } : {}),
+          addedAt: at,
+          addedBy: by || undefined,
+        };
+      });
   }
 
-  createOrder(input: NewOrderInput, createdBy?: string): Order {
+  private static sum(items: OrderItem[]) {
+    return round2(items.reduce((s, it) => s + it.qty * it.unitPrice, 0));
+  }
+
+  /** Registra um pedido para a cozinha na comanda (se houver o que mandar). */
+  private static addTicket(o: Order, lines: KitchenLine[], at: string, by?: string) {
+    if (!lines.length) return undefined;
+    const ticket: KitchenTicket = { n: (o.tickets?.length ?? 0) + 1, at, by, lines };
+    o.tickets = [...(o.tickets ?? []), ticket];
+    return ticket;
+  }
+
+  private static kitchenLines(items: OrderItem[]): KitchenLine[] {
+    return items
+      .filter((it) => it.kitchen)
+      .map((it) => ({ kind: "add" as const, name: it.name, qty: it.qty, notes: it.notes }));
+  }
+
+  private mustGet(id: string): Order {
+    const o = this.getOrder(id);
+    if (!o) throw new NotFoundError("Comanda não encontrada");
+    return o;
+  }
+
+  /** Abre uma comanda (pode começar vazia). Itens de cozinha geram o 1º pedido. */
+  createOrder(input: NewOrderInput, by?: string): ChangeResult {
     return this.transaction(() => {
       if (input.id) {
         const existing = this.getOrder(input.id);
-        if (existing) return existing; // reenvio do mesmo pedido (idempotente)
+        if (existing) return { order: existing, changed: false }; // reenvio (idempotente)
       }
       const number = Number(this.getMeta("orderCounter") ?? 1);
       this.setMeta("orderCounter", String(number + 1));
-      const items = this.normalizeItems(input.items);
       const now = new Date().toISOString();
+      const items = this.prepareItems(input.items, now, by);
       const order: Order = {
         id: input.id || uid(),
         number,
         customerName: input.customerName?.trim() || undefined,
-        whatsappText: input.whatsappText?.trim() || undefined,
         items,
         notes: input.notes?.trim() || undefined,
-        total: round2(items.reduce((s, it) => s + it.qty * it.unitPrice, 0)),
-        status: input.paid ? "paid" : "pending",
-        paymentMethod: input.paymentMethod,
+        total: Store.sum(items),
+        status: "pending",
         createdAt: now,
         updatedAt: now,
-        paidAt: input.paid ? now : undefined,
-        createdBy: createdBy || undefined,
+        createdBy: by || undefined,
       };
+      const ticket = Store.addTicket(order, Store.kitchenLines(items), now, by);
       this.writeOrder(order, true);
-      return order;
+      return { order, ticket, changed: true };
     });
   }
 
-  updateOrder(id: string, patch: OrderPatch, expectedUpdatedAt?: string): Order | undefined {
+  /** Lança mais itens numa comanda aberta. */
+  addItems(id: string, input: ItemInput[], by?: string): ChangeResult {
     return this.transaction(() => {
-      const cur = this.getOrder(id);
-      if (!cur) return undefined;
-      if (expectedUpdatedAt && cur.updatedAt !== expectedUpdatedAt) throw new ConflictError(cur);
+      const cur = this.mustGet(id);
+      if (cur.status !== "pending") throw new ClosedError(cur);
+      const known = new Set(cur.items.map((it) => it.id));
+      const fresh = input.filter((it) => !it.id || !known.has(it.id));
+      if (!fresh.length) return { order: cur, changed: false };
+      const now = new Date().toISOString();
+      const added = this.prepareItems(fresh, now, by);
+      const next: Order = { ...cur, items: [...cur.items, ...added], updatedAt: now };
+      next.total = Store.sum(next.items);
+      const ticket = Store.addTicket(next, Store.kitchenLines(added), now, by);
+      this.writeOrder(next, false);
+      return { order: next, ticket, changed: true };
+    });
+  }
+
+  /**
+   * Altera quantidade/observação/preço de um item (qtd 0 remove). Em itens de
+   * cozinha, o que mudar vai para a cozinha: a mais, cancelado ou observação nova.
+   */
+  updateItem(id: string, itemId: string, patch: ItemPatch, by?: string): ChangeResult {
+    return this.transaction(() => {
+      const cur = this.mustGet(id);
+      if (cur.status !== "pending") throw new ClosedError(cur);
+      const old = cur.items.find((it) => it.id === itemId);
+      if (!old) throw new NotFoundError("Item não encontrado (pode ter sido removido)");
+      const item: OrderItem = { ...old };
+      if (patch.qty !== undefined) item.qty = Math.max(0, Math.floor(patch.qty));
+      if (patch.notes !== undefined) item.notes = patch.notes?.trim() || undefined;
+      if (patch.unitPrice !== undefined) item.unitPrice = round2(Math.max(0, patch.unitPrice));
+
+      const lines: KitchenLine[] = [];
+      if (old.kitchen) {
+        const delta = item.qty - old.qty;
+        if (delta > 0) lines.push({ kind: "add", name: item.name, qty: delta, notes: item.notes });
+        else if (delta < 0)
+          lines.push({ kind: "cancel", name: old.name, qty: -delta, notes: old.notes });
+        // observação nova vale para o que continua no pedido
+        if (item.qty > 0 && (item.notes ?? "") !== (old.notes ?? ""))
+          lines.push({ kind: "change", name: item.name, qty: item.qty, notes: item.notes });
+      }
+      const unchanged =
+        item.qty === old.qty && item.notes === old.notes && item.unitPrice === old.unitPrice;
+      if (unchanged) return { order: cur, changed: false };
+
+      const now = new Date().toISOString();
+      const items =
+        item.qty > 0
+          ? cur.items.map((it) => (it.id === itemId ? item : it))
+          : cur.items.filter((it) => it.id !== itemId);
+      const next: Order = { ...cur, items, total: Store.sum(items), updatedAt: now };
+      const ticket = Store.addTicket(next, lines, now, by);
+      this.writeOrder(next, false);
+      return { order: next, ticket, changed: true };
+    });
+  }
+
+  /** Nome do cliente/hóspede e observações gerais. */
+  updateOrder(id: string, patch: OrderPatch): Order {
+    return this.transaction(() => {
+      const cur = this.mustGet(id);
       const next: Order = { ...cur, updatedAt: new Date().toISOString() };
       if (patch.customerName !== undefined)
         next.customerName = patch.customerName?.trim() || undefined;
-      if (patch.whatsappText !== undefined)
-        next.whatsappText = patch.whatsappText?.trim() || undefined;
       if (patch.notes !== undefined) next.notes = patch.notes?.trim() || undefined;
-      if (patch.paymentMethod !== undefined) next.paymentMethod = patch.paymentMethod ?? undefined;
-      if (patch.items) {
-        next.items = this.normalizeItems(patch.items);
-        next.total = round2(next.items.reduce((s, it) => s + it.qty * it.unitPrice, 0));
-      }
-      if (patch.status && patch.status !== cur.status) {
-        next.status = patch.status;
-        next.paidAt = patch.status === "paid" ? next.updatedAt : undefined;
+      this.writeOrder(next, false);
+      return next;
+    });
+  }
+
+  /** Fecha a conta: registra o pagamento e a taxa de serviço cobrada. */
+  closeOrder(id: string, paymentMethod: PaymentMethod, serviceRate: number): Order {
+    return this.transaction(() => {
+      const cur = this.mustGet(id);
+      if (cur.status !== "pending") throw new ClosedError(cur);
+      const now = new Date().toISOString();
+      const rate = Math.min(Math.max(serviceRate, 0), 100);
+      const next: Order = {
+        ...cur,
+        status: "paid",
+        paymentMethod,
+        serviceRate: rate,
+        serviceFee: round2((cur.total * rate) / 100),
+        paidAt: now,
+        updatedAt: now,
+      };
+      this.writeOrder(next, false);
+      return next;
+    });
+  }
+
+  /** Cancela uma comanda aberta, ou reabre uma fechada/cancelada. */
+  setStatus(id: string, status: "cancelled" | "pending"): Order {
+    return this.transaction(() => {
+      const cur = this.mustGet(id);
+      if (cur.status === status) return cur;
+      if (status === "cancelled" && cur.status !== "pending") throw new ClosedError(cur);
+      const next: Order = { ...cur, status, updatedAt: new Date().toISOString() };
+      if (status === "pending") {
+        delete next.paidAt;
+        delete next.paymentMethod;
+        delete next.serviceRate;
+        delete next.serviceFee;
       }
       this.writeOrder(next, false);
       return next;
@@ -398,14 +601,15 @@ export class Store {
       round2(
         (
           this.stmt(
-            "SELECT COALESCE(SUM(total), 0) AS s FROM orders WHERE status = 'paid' AND created_ts >= ?",
+            "SELECT COALESCE(SUM(total), 0) AS s FROM orders WHERE status = 'paid' AND paid_ts >= ?",
           ).get(ts) as { s: number }
         ).s,
       );
 
     const fromTs = dayStart(from);
     const toTs = dayStart(to) + 86_400_000;
-    const range = "status = 'paid' AND created_ts >= ? AND created_ts < ?";
+    // vendas contam no dia em que a conta foi paga
+    const range = "status = 'paid' AND paid_ts >= ? AND paid_ts < ?";
 
     const agg = this.stmt(
       `SELECT COUNT(*) AS n, COALESCE(SUM(total), 0) AS s FROM orders WHERE ${range}`,
@@ -421,12 +625,12 @@ export class Store {
       this.stmt(
         `SELECT json_extract(j.value, '$.name') AS name, SUM(json_extract(j.value, '$.qty')) AS qty
          FROM orders o, json_each(o.data, '$.items') j
-         WHERE o.status = 'paid' AND o.created_ts >= ? AND o.created_ts < ?
+         WHERE o.status = 'paid' AND o.paid_ts >= ? AND o.paid_ts < ?
          GROUP BY name ORDER BY qty DESC LIMIT 8`,
       ).all(fromTs, toTs) as { name: string; qty: number }[]
     ).map((r) => ({ name: r.name, value: r.qty }));
 
-    const rows = this.stmt(`SELECT created_ts AS ts, total FROM orders WHERE ${range}`).all(
+    const rows = this.stmt(`SELECT paid_ts AS ts, total FROM orders WHERE ${range}`).all(
       fromTs,
       toTs,
     ) as { ts: number; total: number }[];

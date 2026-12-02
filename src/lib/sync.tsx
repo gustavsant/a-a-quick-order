@@ -7,7 +7,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { getDeviceId, getDeviceName } from "./device";
-import { formatBRL } from "./format";
 import type { DeviceInfo, PrintJob, ServerEvent } from "./types";
 
 export type ConnectionStatus = "connecting" | "online" | "offline";
@@ -57,14 +56,14 @@ const recentResults = new Map<string, { job: PrintJob; at: number }>();
  * Mostra "Imprimindo..." até o servidor avisar o resultado.
  * `since`: momento em que o pedido de impressão foi feito.
  */
-export function trackPrint(orderId: string, number: number, since = Date.now()) {
-  const id = `print-${orderId}`;
-  const early = recentResults.get(orderId);
+export function trackPrint(key: string, label: string, since = Date.now()) {
+  const id = `print-${key}`;
+  const early = recentResults.get(key);
   if (early && early.at >= since) {
     showPrintResult(early.job);
     return;
   }
-  toast.loading(`Imprimindo comanda #${number}…`, { id });
+  toast.loading(`Imprimindo ${label}…`, { id });
   clearTimeout(pendingPrints.get(id));
   pendingPrints.set(
     id,
@@ -75,25 +74,40 @@ export function trackPrint(orderId: string, number: number, since = Date.now()) 
   );
 }
 
+/** chave do aviso: cada pedido da cozinha e a conferência têm o seu */
+export const printKey = (
+  orderId: string,
+  kind: "pedido" | "conferencia" = "conferencia",
+  n?: number,
+) => (kind === "pedido" ? `${orderId}:p${n ?? ""}` : `${orderId}:c`);
+
 function onPrintEvent(ev: Extract<ServerEvent, { type: "print" }>) {
   const { job } = ev;
-  if (!job.orderId) return; // impressão de teste: quem pediu já recebe a resposta direto
-  recentResults.set(job.orderId, { job, at: Date.now() });
+  if (!job.orderId || job.kind === "teste") return; // teste: quem pediu já recebe a resposta
+  const key = printKey(job.orderId, job.kind === "pedido" ? "pedido" : "conferencia", job.ticket);
+  recentResults.set(key, { job, at: Date.now() });
   if (recentResults.size > 50) recentResults.delete(recentResults.keys().next().value!);
   showPrintResult(job);
 }
 
+function printLabel(job: PrintJob) {
+  return job.kind === "pedido"
+    ? `pedido ${job.ticket} da comanda #${job.orderNumber}`
+    : `conferência da comanda #${job.orderNumber}`;
+}
+
 function showPrintResult(job: PrintJob) {
   const mine = job.deviceId === getDeviceId();
-  const id = `print-${job.orderId}`;
-  const label = `Comanda #${job.orderNumber}`;
+  const key = printKey(job.orderId!, job.kind === "pedido" ? "pedido" : "conferencia", job.ticket);
+  const id = `print-${key}`;
+  const label = printLabel(job);
   clearTimeout(pendingPrints.get(id));
   pendingPrints.delete(id);
   if (job.status === "done") {
-    if (mine) toast.success(`${label} impressa`, { id });
+    if (mine) toast.success(`${label[0].toUpperCase()}${label.slice(1)} impresso`, { id });
   } else {
     // erros de impressão aparecem em todos os aparelhos (ex: impressora sem papel)
-    toast.error(`Falha ao imprimir ${label.toLowerCase()}`, {
+    toast.error(`Falha ao imprimir ${label}`, {
       id,
       description: job.error,
       duration: 8000,
@@ -129,9 +143,21 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           break;
         case "orders":
           if (ev.created && ev.created.deviceId !== getDeviceId()) {
-            toast(`Nova comanda #${ev.created.number}`, {
-              description: `${ev.created.deviceName} · ${formatBRL(ev.created.total)}`,
+            toast(`Comanda #${ev.created.number} aberta`, {
+              description: [ev.created.customerName, ev.created.deviceName]
+                .filter(Boolean)
+                .join(" · "),
             });
+            beep();
+          }
+          if (ev.launched && ev.launched.deviceId !== getDeviceId()) {
+            const l = ev.launched;
+            toast(
+              `Comanda #${l.number}: ${l.count} ${l.count === 1 ? "item lançado" : "itens lançados"}`,
+              {
+                description: [l.customerName, l.deviceName].filter(Boolean).join(" · "),
+              },
+            );
             beep();
           }
           void qc.invalidateQueries({ queryKey: ["orders"] });

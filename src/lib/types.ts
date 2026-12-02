@@ -7,6 +7,8 @@ export interface Product {
   price: number; // 0 + custom = preço definido na hora
   custom?: boolean;
   category?: string; // ex: "Pratos", "Bebidas"
+  /** preparado na cozinha: ao ser lançado numa comanda, sai impresso no pedido */
+  kitchen?: boolean;
 }
 
 export interface OrderItem {
@@ -16,22 +18,55 @@ export interface OrderItem {
   qty: number;
   unitPrice: number;
   notes?: string;
+  /** vai para a cozinha (sai no pedido impresso) */
+  kitchen?: boolean;
+  /** quando foi lançado na comanda e por qual aparelho */
+  addedAt?: string;
+  addedBy?: string;
 }
 
+/** Linha de um pedido da cozinha: item novo, cancelado ou com observação alterada. */
+export interface KitchenLine {
+  kind: "add" | "cancel" | "change";
+  name: string;
+  qty: number;
+  notes?: string;
+}
+
+/** Pedido enviado para a cozinha (cada lançamento com itens de cozinha gera um). */
+export interface KitchenTicket {
+  /** 1, 2, 3... dentro da comanda */
+  n: number;
+  at: string;
+  by?: string;
+  lines: KitchenLine[];
+}
+
+/**
+ * Comanda: a conta aberta de um cliente/hóspede. Recebe itens a qualquer momento
+ * até ser fechada (paga) ou cancelada.
+ */
 export interface Order {
   id: string;
   number: number;
   customerName?: string;
+  /** só em comandas da versão antiga */
   whatsappText?: string;
   items: OrderItem[];
   notes?: string;
+  /** consumo (soma dos itens), sem a taxa de serviço */
   total: number;
   status: OrderStatus;
   paymentMethod?: PaymentMethod;
   createdAt: string; // ISO
   updatedAt: string; // ISO
   paidAt?: string;
-  createdBy?: string; // nome do dispositivo que criou
+  createdBy?: string; // nome do dispositivo que abriu
+  /** pedidos já enviados para a cozinha */
+  tickets?: KitchenTicket[];
+  /** taxa de serviço cobrada no fechamento (% e valor) */
+  serviceRate?: number;
+  serviceFee?: number;
 }
 
 export type PrinterType = "none" | "network" | "system" | "device";
@@ -48,11 +83,10 @@ export interface PrinterSettings {
   path: string;
   paperWidth: 58 | 80;
   encoding: PrinterEncoding;
-  /** imprime toda comanda nova automaticamente, venha de qual dispositivo vier */
-  autoPrint: boolean;
+  /** imprime o pedido da cozinha assim que itens de cozinha são lançados */
+  kitchenAuto: boolean;
   copies: number;
   printLogo: boolean;
-  printWhatsappText: boolean;
   cut: boolean;
 }
 
@@ -63,6 +97,8 @@ export interface Settings {
   themeHue: number;
   products: Product[];
   printer: PrinterSettings;
+  /** taxa de serviço sugerida no fechamento da conta, em % (0 = não cobra) */
+  serviceRate: number;
   setupDone: boolean;
   // ---- campos derivados (somente leitura, calculados pelo servidor) ----
   nextOrderNumber: number;
@@ -74,7 +110,13 @@ export interface Settings {
 export type SettingsPatch = Partial<
   Pick<
     Settings,
-    "storeName" | "footerText" | "themeHue" | "products" | "setupDone" | "nextOrderNumber"
+    | "storeName"
+    | "footerText"
+    | "themeHue"
+    | "products"
+    | "serviceRate"
+    | "setupDone"
+    | "nextOrderNumber"
   >
 > & { printer?: Partial<PrinterSettings> };
 
@@ -118,10 +160,16 @@ export interface ServerInfo {
   platform: string;
 }
 
+/** Os dois tipos de impressão: pedido para a cozinha e conferência da conta. */
+export type PrintKind = "pedido" | "conferencia";
+
 export interface PrintJob {
   id: string;
+  kind?: PrintKind | "teste";
   orderId?: string;
   orderNumber?: number;
+  /** número do pedido da cozinha dentro da comanda */
+  ticket?: number;
   status: "done" | "error";
   error?: string;
   deviceId?: string;
@@ -133,8 +181,16 @@ export type ServerEvent =
   | {
       type: "orders";
       ids: string[];
-      /** preenchido quando uma comanda nova é criada */
-      created?: { number: number; deviceId: string; deviceName: string; total: number };
+      /** preenchido quando uma comanda é aberta */
+      created?: { number: number; deviceId: string; deviceName: string; customerName?: string };
+      /** preenchido quando itens são lançados numa comanda aberta */
+      launched?: {
+        number: number;
+        deviceId: string;
+        deviceName: string;
+        customerName?: string;
+        count: number;
+      };
     }
   | { type: "settings" }
   | { type: "devices"; devices: DeviceInfo[] }
@@ -155,21 +211,30 @@ export const DEFAULT_PRINTER: PrinterSettings = {
   path: "",
   paperWidth: 58,
   encoding: "cp850",
-  autoPrint: false,
+  kitchenAuto: true,
   copies: 1,
   printLogo: true,
-  printWhatsappText: true,
   cut: true,
 };
 
 export const DEFAULT_PRODUCTS: Product[] = [
-  { id: "p1", name: "Prato feito", price: 25, category: "Pratos" },
-  { id: "p2", name: "Prato executivo", price: 32, category: "Pratos" },
-  { id: "p3", name: "Marmitex", price: 22, category: "Pratos" },
-  { id: "p4", name: "Filé à parmegiana", price: 45, category: "Pratos" },
+  { id: "p1", name: "Prato feito", price: 25, category: "Pratos", kitchen: true },
+  { id: "p2", name: "Prato executivo", price: 32, category: "Pratos", kitchen: true },
+  { id: "p3", name: "Filé à parmegiana", price: 45, category: "Pratos", kitchen: true },
+  { id: "p4", name: "Batata frita", price: 18, category: "Porções", kitchen: true },
   { id: "p5", name: "Refrigerante lata", price: 6, category: "Bebidas" },
   { id: "p6", name: "Suco natural", price: 9, category: "Bebidas" },
   { id: "p7", name: "Água mineral", price: 4, category: "Bebidas" },
   { id: "p8", name: "Pudim", price: 10, category: "Sobremesas" },
   { id: "p9", name: "Personalizado", price: 0, custom: true },
 ];
+
+export const DEFAULT_SERVICE_RATE = 10;
+
+/** Valores da conta: consumo, taxa de serviço e total a pagar. */
+export function billOf(order: Pick<Order, "total" | "status" | "serviceRate">, rate: number) {
+  const r = order.status === "paid" ? (order.serviceRate ?? 0) : rate;
+  const cents = (n: number) => Math.round(n * 100) / 100;
+  const fee = cents((order.total * r) / 100);
+  return { subtotal: order.total, rate: r, fee, total: cents(order.total + fee) };
+}

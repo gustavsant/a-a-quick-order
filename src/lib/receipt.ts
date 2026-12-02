@@ -1,29 +1,44 @@
 /**
- * Layout do recibo/comanda, independente de onde será exibido.
- * O mesmo layout é usado para:
- *  - a pré-visualização no navegador (components/Receipt.tsx)
- *  - a impressão direta ESC/POS feita pelo servidor (server/printer/escpos.ts)
+ * Layouts de impressão, independentes de onde serão exibidos:
+ *  - PEDIDO: vai para a cozinha quando itens de cozinha são lançados (sem valores)
+ *  - CONFERÊNCIA: a conta do cliente/hóspede, com taxa de serviço
+ * Os mesmos layouts são usados na pré-visualização no navegador
+ * (components/Receipt.tsx) e na impressão direta ESC/POS (server/printer/escpos.ts).
  */
-import type { Order } from "./types";
-import { PAYMENT_LABELS } from "./types";
+import type { KitchenTicket, Order } from "./types";
+import { billOf, PAYMENT_LABELS } from "./types";
 import { formatBRL } from "./format";
 
 export type Align = "left" | "center" | "right";
 
 export type ReceiptLine =
-  | { kind: "text"; text: string; align: Align; bold: boolean; double: boolean }
+  | {
+      kind: "text";
+      text: string;
+      align: Align;
+      bold: boolean;
+      /** largura e altura dobradas (metade das colunas) */
+      double: boolean;
+      /** só a altura dobrada (mantém as colunas) — boa leitura na cozinha */
+      tall?: boolean;
+    }
   | { kind: "divider" }
   | { kind: "logo" }
   | { kind: "feed"; lines: number };
 
-export interface ReceiptOptions {
+export interface BillOptions {
   storeName: string;
   footerText?: string;
   columns: number;
   showLogo: boolean;
-  printWhatsappText: boolean;
-  /** Título opcional (ex: "TESTE DE IMPRESSÃO") no lugar de "COMANDA #N" */
+  /** taxa de serviço (%) para comandas ainda abertas */
+  serviceRate: number;
+  /** título no lugar de "CONFERÊNCIA" (ex: "TESTE DE IMPRESSÃO") */
   title?: string;
+}
+
+export interface KitchenOptions {
+  columns: number;
 }
 
 export function columnsFor(paperWidth: 58 | 80): number {
@@ -78,72 +93,158 @@ export function twoCols(left: string, right: string, width: number): string[] {
   return lines;
 }
 
-export function buildReceipt(order: Order, opts: ReceiptOptions): ReceiptLine[] {
-  const W = opts.columns;
+type TextOpts = Partial<{ align: Align; bold: boolean; double: boolean; tall: boolean }>;
+
+function writer(W: number) {
   const lines: ReceiptLine[] = [];
-  const text = (t: string, o: Partial<{ align: Align; bold: boolean; double: boolean }> = {}) => {
+  const text = (t: string, o: TextOpts = {}) => {
     const double = !!o.double;
     for (const l of wrap(t, double ? Math.floor(W / 2) : W)) {
-      lines.push({ kind: "text", text: l, align: o.align ?? "left", bold: !!o.bold, double });
+      lines.push({
+        kind: "text",
+        text: l,
+        align: o.align ?? "left",
+        bold: !!o.bold,
+        double,
+        ...(o.tall && !double ? { tall: true } : {}),
+      });
     }
   };
+  const raw = (t: string, o: TextOpts = {}) =>
+    lines.push({
+      kind: "text",
+      text: t,
+      align: o.align ?? "left",
+      bold: !!o.bold,
+      double: !!o.double,
+      ...(o.tall ? { tall: true } : {}),
+    });
   /** usa letra dupla só se couber em uma linha */
-  const big = (t: string) => t.length <= Math.floor(W / 2);
+  const fitsDouble = (t: string) => t.length <= Math.floor(W / 2);
   const divider = () => lines.push({ kind: "divider" });
+  return { lines, text, raw, fitsDouble, divider };
+}
+
+const dateTime = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${d.toLocaleTimeString(
+    "pt-BR",
+    { hour: "2-digit", minute: "2-digit" },
+  )}`;
+};
+
+const upper = (t: string) => t.toLocaleUpperCase("pt-BR");
+
+/** PEDIDO para a cozinha: itens em letra alta, sem valores. */
+export function buildKitchenTicket(
+  order: Pick<Order, "number" | "customerName" | "notes">,
+  ticket: KitchenTicket,
+  opts: KitchenOptions,
+): ReceiptLine[] {
+  const W = opts.columns;
+  const { lines, text, fitsDouble, divider } = writer(W);
+
+  const onlyCancel = ticket.lines.every((l) => l.kind === "cancel");
+  const head = onlyCancel ? "CANCELAMENTO" : "PEDIDO";
+  text(head, { align: "center", bold: true, double: fitsDouble(head) });
+  text(`Comanda #${order.number} · Pedido ${ticket.n}`, { align: "center", bold: true });
+  const who = order.customerName?.trim();
+  if (who)
+    text(who, { align: "center", bold: true, double: fitsDouble(who), tall: !fitsDouble(who) });
+  text([dateTime(ticket.at), ticket.by].filter(Boolean).join(" · "), { align: "center" });
+
+  const section = (kind: "add" | "cancel" | "change", title?: string) => {
+    const ls = ticket.lines.filter((l) => l.kind === kind);
+    if (!ls.length) return;
+    divider();
+    if (title) text(title, { align: "center", bold: true, double: fitsDouble(title) });
+    for (const l of ls) {
+      text(`${l.qty}x ${upper(l.name)}`, { bold: true, tall: true });
+      if (l.notes) text(`   > ${l.notes}`, { bold: true, tall: true });
+    }
+  };
+  section("add");
+  section("cancel", onlyCancel ? undefined : "CANCELAR");
+  section("change", "ALTERAR OBS.");
+
+  divider();
+  lines.push({ kind: "feed", lines: 3 });
+  return lines;
+}
+
+/** Junta itens iguais (mesmo nome e preço) lançados em momentos diferentes. */
+function mergeForBill(order: Order) {
+  const map = new Map<string, { name: string; qty: number; unitPrice: number }>();
+  for (const it of order.items) {
+    const k = `${it.name}\u0000${it.unitPrice}`;
+    const cur = map.get(k);
+    if (cur) cur.qty += it.qty;
+    else map.set(k, { name: it.name, qty: it.qty, unitPrice: it.unitPrice });
+  }
+  return [...map.values()];
+}
+
+/** CONFERÊNCIA: a conta com valores unitários, totais e taxa de serviço. */
+export function buildBill(order: Order, opts: BillOptions): ReceiptLine[] {
+  const W = opts.columns;
+  const { lines, text, raw, fitsDouble, divider } = writer(W);
+  const cols = (l: string, r: string, o: TextOpts = {}) => {
+    for (const t of twoCols(l, r, W)) raw(t, o);
+  };
 
   if (opts.showLogo) lines.push({ kind: "logo" });
-
   const store = opts.storeName.trim();
-  if (store) text(store, { align: "center", bold: true, double: big(store) });
+  if (store) text(store, { align: "center", bold: true, double: fitsDouble(store) });
 
-  const date = new Date(order.createdAt);
+  const title = opts.title ?? (order.status === "paid" ? "CONTA PAGA" : "CONFERÊNCIA");
+  text(title, { align: "center", bold: true, double: fitsDouble(title) });
+  if (order.status === "cancelled")
+    text("*** COMANDA CANCELADA ***", { align: "center", bold: true });
+  divider();
+
+  text(`Comanda #${order.number}`, { bold: true });
+  if (order.customerName?.trim()) text(`Cliente: ${order.customerName.trim()}`, { bold: true });
+  text(`Aberta em: ${dateTime(order.createdAt)}`);
   text(
-    `${date.toLocaleDateString("pt-BR")} ${date.toLocaleTimeString("pt-BR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    })}`,
-    { align: "center" },
+    order.status === "paid" && order.paidAt
+      ? `Paga em: ${dateTime(order.paidAt)}`
+      : `Emitida em: ${dateTime(new Date().toISOString())}`,
   );
-  const title = opts.title ?? `COMANDA #${order.number}`;
-  text(title, { align: "center", bold: true, double: big(title) });
-  if (order.status === "cancelled") text("*** CANCELADA ***", { align: "center", bold: true });
   divider();
 
-  if (order.customerName) {
-    text(`Cliente: ${order.customerName}`, { bold: true });
-    divider();
-  }
-
-  if (opts.printWhatsappText && order.whatsappText?.trim()) {
-    text("Pedido original:");
-    text(order.whatsappText.trim());
-    divider();
-  }
-
-  text("Resumo do pedido:");
-  for (const it of order.items) {
-    for (const l of twoCols(`${it.qty}x ${it.name}`, money(it.qty * it.unitPrice), W)) {
-      lines.push({ kind: "text", text: l, align: "left", bold: false, double: false });
-    }
-    if (it.qty > 1) text(`   (${money(it.unitPrice)} cada)`);
-    if (it.notes) text(`   obs: ${it.notes}`);
+  const items = mergeForBill(order);
+  if (!items.length) text("Nenhum item lançado.", { align: "center" });
+  for (const it of items) {
+    text(`${it.qty}x ${it.name}`);
+    cols(`   ${it.qty} x ${money(it.unitPrice)}`, money(it.qty * it.unitPrice));
   }
   divider();
 
-  const totalStr = money(order.total);
-  const totalDouble = `TOTAL ${totalStr}`.length <= Math.floor(W / 2);
-  for (const l of twoCols("TOTAL", totalStr, totalDouble ? Math.floor(W / 2) : W)) {
-    lines.push({ kind: "text", text: l, align: "left", bold: true, double: totalDouble });
+  const bill = billOf(order, opts.serviceRate);
+  cols("Subtotal", money(bill.subtotal));
+  if (bill.rate > 0) {
+    const pct = String(bill.rate).replace(".", ",");
+    cols(`Taxa de serviço (${pct}%)`, money(bill.fee));
+    divider();
+    text(`TOTAL COM SERVIÇO (${pct}%)`, { bold: true });
+  } else {
+    divider();
+    text("TOTAL", { bold: true });
   }
+  const totalStr = money(bill.total);
+  text(totalStr, {
+    align: "right",
+    bold: true,
+    double: fitsDouble(totalStr),
+    tall: !fitsDouble(totalStr),
+  });
 
   if (order.status === "paid") {
-    text(`Pago: ${order.paymentMethod ? PAYMENT_LABELS[order.paymentMethod] : "sim"}`);
-  } else if (order.status === "pending") {
-    text(
-      order.paymentMethod
-        ? `Pagamento: ${PAYMENT_LABELS[order.paymentMethod]}`
-        : "Pagamento: pendente",
-    );
+    divider();
+    text(`Pago em ${order.paymentMethod ? PAYMENT_LABELS[order.paymentMethod] : "—"}`, {
+      align: "center",
+      bold: true,
+    });
   }
 
   if (order.notes?.trim()) {
@@ -152,10 +253,9 @@ export function buildReceipt(order: Order, opts: ReceiptOptions): ReceiptLine[] 
     text(order.notes.trim());
   }
 
-  if (opts.footerText?.trim()) {
-    divider();
-    text(opts.footerText.trim(), { align: "center" });
-  }
+  divider();
+  if (opts.footerText?.trim()) text(opts.footerText.trim(), { align: "center" });
+  text("Não é documento fiscal", { align: "center" });
 
   lines.push({ kind: "feed", lines: 3 });
   return lines;

@@ -113,7 +113,8 @@ export function renderEscPos(
       const align = line.align === "center" ? 1 : line.align === "right" ? 2 : 0;
       out.push(ESC, 0x61, align);
       out.push(ESC, 0x45, line.bold ? 1 : 0);
-      out.push(GS, 0x21, line.double ? 0x11 : 0x00);
+      // GS ! n: 0x11 = largura e altura dobradas; 0x01 = só altura
+      out.push(GS, 0x21, line.double ? 0x11 : line.tall ? 0x01 : 0x00);
       out.push(...encodeText(line.text, printer.encoding), LF);
       out.push(GS, 0x21, 0x00, ESC, 0x45, 0, ESC, 0x61, 0);
     }

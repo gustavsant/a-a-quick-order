@@ -1,32 +1,20 @@
 import { forwardRef } from "react";
-import type { Order, Settings } from "@/lib/types";
-import { buildReceipt, columnsFor } from "@/lib/receipt";
+import type { KitchenTicket, Order, Settings } from "@/lib/types";
+import { buildBill, buildKitchenTicket, columnsFor, type ReceiptLine } from "@/lib/receipt";
 
-interface Props {
-  order: Order;
-  settings: Settings;
-  title?: string;
+interface LinesProps {
+  lines: ReceiptLine[];
+  columns: number;
+  logoVersion: number;
 }
 
 /**
- * Pré-visualização do recibo, idêntica ao que a impressora térmica imprime.
- * Também é usada na impressão pela janela do navegador (quando não há
- * impressora configurada no servidor).
+ * Desenha as linhas de impressão como a impressora térmica imprime. Também é
+ * usado na impressão pela janela do navegador (quando não há impressora
+ * configurada no servidor).
  */
-export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings, title }, ref) => {
-  const p = settings.printer;
-  const columns = columnsFor(p.paperWidth);
-  const showLogo = p.printLogo && settings.logoVersion > 0;
-  const lines = buildReceipt(order, {
-    storeName: settings.storeName,
-    footerText: settings.footerText,
-    columns,
-    showLogo,
-    printWhatsappText: p.printWhatsappText,
-    title,
-  });
-
-  return (
+export const ReceiptLines = forwardRef<HTMLDivElement, LinesProps>(
+  ({ lines, columns, logoVersion }, ref) => (
     <div ref={ref} className="print-receipt" style={{ containerType: "inline-size" }}>
       <div
         style={{
@@ -49,7 +37,7 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings, tit
             return (
               <div key={i} style={{ textAlign: "center", padding: "2px 0 4px" }}>
                 <img
-                  src={`/api/logo?v=${settings.logoVersion}`}
+                  src={`/api/logo?v=${logoVersion}`}
                   alt=""
                   style={{
                     maxHeight: 64,
@@ -69,7 +57,8 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings, tit
                 textAlign: l.align,
                 fontWeight: l.bold ? 800 : 500,
                 fontSize: l.double ? "2em" : undefined,
-                lineHeight: l.double ? 1.15 : undefined,
+                lineHeight: l.double ? 1.15 : l.tall ? 2.2 : undefined,
+                transform: l.tall ? "scaleY(1.8)" : undefined,
               }}
             >
               {l.text || " "}
@@ -78,6 +67,46 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(({ order, settings, tit
         })}
       </div>
     </div>
-  );
-});
-Receipt.displayName = "Receipt";
+  ),
+);
+ReceiptLines.displayName = "ReceiptLines";
+
+/** Prévia da CONFERÊNCIA (a conta). */
+export function BillPreview({
+  order,
+  settings,
+  serviceRate,
+  title,
+}: {
+  order: Order;
+  settings: Settings;
+  serviceRate?: number;
+  title?: string;
+}) {
+  const p = settings.printer;
+  const columns = columnsFor(p.paperWidth);
+  const lines = buildBill(order, {
+    storeName: settings.storeName,
+    footerText: settings.footerText,
+    columns,
+    showLogo: p.printLogo && settings.logoVersion > 0,
+    serviceRate: serviceRate ?? settings.serviceRate,
+    title,
+  });
+  return <ReceiptLines lines={lines} columns={columns} logoVersion={settings.logoVersion} />;
+}
+
+/** Prévia de um PEDIDO da cozinha. */
+export function TicketPreview({
+  order,
+  ticket,
+  settings,
+}: {
+  order: Pick<Order, "number" | "customerName" | "notes">;
+  ticket: KitchenTicket;
+  settings: Settings;
+}) {
+  const columns = columnsFor(settings.printer.paperWidth);
+  const lines = buildKitchenTicket(order, ticket, { columns });
+  return <ReceiptLines lines={lines} columns={columns} logoVersion={settings.logoVersion} />;
+}

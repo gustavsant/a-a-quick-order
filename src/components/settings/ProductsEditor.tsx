@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChefHat, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -72,7 +72,7 @@ export function ProductsEditor({
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+          <div className="grid grid-cols-2 items-center gap-2">
             <div className="flex items-center gap-1">
               <span className="text-xs text-muted-foreground">R$</span>
               <Input
@@ -93,6 +93,19 @@ export function ProductsEditor({
               value={p.category ?? ""}
               onChange={(e) => update(p.id, { category: e.target.value || undefined })}
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5">
+            <label
+              className="flex items-center gap-2 text-xs whitespace-nowrap"
+              title="Imprime um pedido para a cozinha quando for lançado e pede observação"
+            >
+              <Switch
+                checked={!!p.kitchen}
+                onCheckedChange={(v) => update(p.id, { kitchen: v || undefined })}
+                aria-label={`${p.name || "Produto"} vai para a cozinha`}
+              />
+              <ChefHat className="h-3.5 w-3.5 text-[color:var(--gold)]" /> Para cozinha
+            </label>
             <label
               className="flex items-center gap-2 text-xs whitespace-nowrap"
               title="Preço definido na hora do pedido"

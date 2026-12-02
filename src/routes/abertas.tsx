@@ -1,59 +1,40 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import {
-  Printer,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  Eye,
-  MoreVertical,
-  Trash2,
-  Pencil,
-  Inbox,
-  Smartphone,
-} from "lucide-react";
+import { ChefHat, ChevronRight, Inbox, Plus, ReceiptText, Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { Receipt } from "@/components/Receipt";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { formatBRL } from "@/lib/format";
-import { useOrders, useSettings } from "@/lib/queries";
-import { useOrderCommands } from "@/lib/orderCommands";
-import { PAYMENT_LABELS, type Order, type PaymentMethod } from "@/lib/types";
+import { useOrderActions, useOrders, useSettings } from "@/lib/queries";
+import { billOf } from "@/lib/types";
 
 export const Route = createFileRoute("/abertas")({
   component: Abertas,
 });
 
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** As contas em aberto dos hóspedes/mesas. Tocar abre a comanda. */
 function Abertas() {
   const settings = useSettings();
   const { data, isPending } = useOrders({ status: "pending", limit: 500 });
-  const cmd = useOrderCommands();
+  const { print } = useOrderActions();
   const navigate = useNavigate();
-  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [q, setQ] = useState("");
 
-  const open = useMemo(() => data?.orders ?? [], [data]);
-  const detailsOrder = useMemo(
-    () => open.find((o) => o.id === detailsId) || null,
-    [open, detailsId],
-  );
+  const all = useMemo(() => data?.orders ?? [], [data]);
+  const open = useMemo(() => {
+    const t = norm(q.trim());
+    if (!t) return all;
+    return all.filter(
+      (o) => String(o.number) === t.replace("#", "") || norm(o.customerName ?? "").includes(t),
+    );
+  }, [all, q]);
   const totalAberto = data?.sum ?? 0;
-  const edit = (o: Order) => navigate({ to: "/", search: { editar: o.id } });
+
+  const goto = (id: string, lancar?: boolean) =>
+    navigate({ to: "/comanda/$id", params: { id }, search: lancar ? { lancar: true } : {} });
 
   return (
     <AppShell title="Abertas">
@@ -62,208 +43,120 @@ function Abertas() {
           <div>
             <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Comandas Abertas</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              {open.length} pendente(s) ·{" "}
+              {all.length} {all.length === 1 ? "conta aberta" : "contas abertas"} · consumo{" "}
               <span className="text-primary font-semibold">{formatBRL(totalAberto)}</span>
             </p>
           </div>
           <Button asChild>
-            <Link to="/">+ Nova</Link>
+            <Link to="/">
+              <Plus className="h-4 w-4" /> Nova
+            </Link>
           </Button>
         </header>
 
-        {!isPending && open.length === 0 ? (
+        {all.length > 6 && (
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-9 h-11"
+              placeholder="Buscar quarto, nome ou nº da comanda..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        )}
+
+        {!isPending && all.length === 0 ? (
           <Card className="border-dashed">
             <CardContent className="p-10 text-center">
               <Inbox className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
-              <p className="text-muted-foreground text-sm">Nenhuma comanda aberta. Tudo em dia.</p>
+              <p className="text-muted-foreground text-sm">Nenhuma comanda aberta.</p>
               <Button asChild className="mt-4" variant="outline">
-                <Link to="/">Criar nova comanda</Link>
+                <Link to="/">Abrir comanda</Link>
               </Button>
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
-            {open.map((o) => (
-              <Card
-                key={o.id}
-                className="border-0 shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] transition animate-in fade-in"
-              >
-                <CardContent className="p-3 lg:p-4">
-                  <button
-                    onClick={() => setDetailsId(o.id)}
-                    className="w-full flex items-center gap-3 text-left"
-                  >
-                    <div className="h-12 min-w-12 lg:h-14 lg:min-w-14 px-1.5 rounded-sm border border-primary/25 bg-secondary/60 text-primary flex items-center justify-center font-display text-lg lg:text-xl tabular-nums shrink-0">
-                      <span className="text-[0.7em] opacity-60 mr-px">#</span>
-                      {o.number}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium truncate">{o.customerName || "Sem nome"}</div>
-                      <div className="text-[11px] lg:text-xs text-muted-foreground truncate">
-                        {new Date(o.createdAt).toLocaleString("pt-BR", {
-                          day: "2-digit",
-                          month: "2-digit",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}{" "}
-                        · {o.items.length} item(ns)
-                        {o.createdBy && (
-                          <>
-                            {" "}
-                            · <Smartphone className="inline h-3 w-3 -mt-0.5" /> {o.createdBy}
-                          </>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {open.map((o) => {
+              const bill = billOf(o, settings.serviceRate);
+              const count = o.items.reduce((n, it) => n + it.qty, 0);
+              const lastAt = o.items.reduce(
+                (m, it) => ((it.addedAt ?? "") > m ? (it.addedAt ?? "") : m),
+                o.createdAt,
+              );
+              return (
+                <Card
+                  key={o.id}
+                  className="border-0 shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] transition animate-in fade-in"
+                >
+                  <CardContent className="p-0">
+                    <button
+                      type="button"
+                      onClick={() => goto(o.id)}
+                      className="w-full flex items-center gap-3 text-left p-3 lg:p-4"
+                    >
+                      <div className="h-12 min-w-12 lg:h-14 lg:min-w-14 px-1.5 rounded-sm border border-primary/25 bg-secondary/60 text-primary flex items-center justify-center font-display text-lg lg:text-xl tabular-nums shrink-0">
+                        <span className="text-[0.7em] opacity-60 mr-px">#</span>
+                        {o.number}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium truncate">{o.customerName || "Sem nome"}</div>
+                        <div className="text-[11px] lg:text-xs text-muted-foreground truncate">
+                          {count} {count === 1 ? "item" : "itens"}
+                          {o.tickets?.length ? (
+                            <>
+                              {" "}
+                              · <ChefHat className="inline h-3 w-3 -mt-0.5" /> {o.tickets.length}
+                            </>
+                          ) : null}{" "}
+                          · últ.{" "}
+                          {new Date(lastAt).toLocaleString("pt-BR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-display text-xl lg:text-2xl text-primary whitespace-nowrap tabular-nums">
+                          {formatBRL(bill.subtotal)}
+                        </div>
+                        {bill.rate > 0 && bill.subtotal > 0 && (
+                          <div className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                            c/ serviço {formatBRL(bill.total)}
+                          </div>
                         )}
                       </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-display text-xl lg:text-2xl text-primary whitespace-nowrap tabular-nums">
-                        {formatBRL(o.total)}
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className="mt-0.5 text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/15"
+                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                    </button>
+                    <div className="grid grid-cols-2 border-t border-border">
+                      <button
+                        type="button"
+                        onClick={() => goto(o.id, true)}
+                        className="h-11 flex items-center justify-center gap-2 text-xs uppercase tracking-[0.12em] font-medium text-primary hover:bg-muted/60 transition-colors"
                       >
-                        <Clock className="h-3 w-3 mr-1" /> Pendente
-                      </Badge>
+                        <Plus className="h-4 w-4" /> Lançar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => print(o, { kind: "conferencia" })}
+                        className="h-11 flex items-center justify-center gap-2 text-xs uppercase tracking-[0.12em] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors border-l border-border"
+                      >
+                        <ReceiptText className="h-4 w-4" /> Conferência
+                      </button>
                     </div>
-                  </button>
-
-                  <div className="mt-3 grid grid-cols-4 gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-10"
-                      onClick={() => edit(o)}
-                      aria-label="Editar"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-10"
-                      onClick={() => cmd.print(o)}
-                      aria-label="Imprimir"
-                    >
-                      <Printer className="h-4 w-4" />
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          className="h-10 bg-[color:var(--success)] text-[color:var(--success-foreground)] hover:opacity-90"
-                          aria-label="Marcar como paga"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((m) => (
-                          <DropdownMenuItem key={m} onClick={() => cmd.markPaid(o, m)}>
-                            Pago em {PAYMENT_LABELS[m]}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-10"
-                          aria-label="Mais ações"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setDetailsId(o.id)}>
-                          <Eye className="h-4 w-4 mr-2" /> Ver recibo
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => edit(o)}>
-                          <Pencil className="h-4 w-4 mr-2" /> Editar itens
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => cmd.cancel(o)} className="text-orange-600">
-                          <XCircle className="h-4 w-4 mr-2" /> Cancelar comanda
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => cmd.remove(o)}
-                          className="text-destructive"
-                        >
-                          <Trash2 className="h-4 w-4 mr-2" /> Excluir
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              );
+            })}
+            {q && open.length === 0 && (
+              <p className="text-sm text-muted-foreground p-4">Nenhuma comanda com “{q}”.</p>
+            )}
           </div>
         )}
       </div>
-
-      <Dialog open={!!detailsOrder} onOpenChange={(v) => !v && setDetailsId(null)}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Comanda #{detailsOrder?.number}</DialogTitle>
-          </DialogHeader>
-          {detailsOrder && (
-            <div className="space-y-4">
-              <div className="bg-muted/40 rounded-xl p-3 text-sm space-y-1">
-                <div>
-                  <span className="text-muted-foreground">Cliente:</span>{" "}
-                  <strong>{detailsOrder.customerName || "—"}</strong>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Criada:</span>{" "}
-                  {new Date(detailsOrder.createdAt).toLocaleString("pt-BR")}
-                  {detailsOrder.createdBy ? ` · ${detailsOrder.createdBy}` : ""}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Total:</span>{" "}
-                  <strong className="text-primary">{formatBRL(detailsOrder.total)}</strong>
-                </div>
-              </div>
-              <div className="rounded-xl border bg-white p-3 overflow-x-auto">
-                <Receipt order={detailsOrder} settings={settings} />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  variant="outline"
-                  onClick={async () =>
-                    (await cmd.cancel(detailsOrder)) !== false && setDetailsId(null)
-                  }
-                  className="h-11 text-orange-600 border-orange-300"
-                >
-                  <XCircle className="h-4 w-4 mr-1" /> Cancelar
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={async () =>
-                    (await cmd.remove(detailsOrder)) !== false && setDetailsId(null)
-                  }
-                  className="h-11 text-destructive border-destructive/40"
-                >
-                  <Trash2 className="h-4 w-4 mr-1" /> Excluir
-                </Button>
-              </div>
-            </div>
-          )}
-          <DialogFooter className="gap-2 sm:gap-0">
-            {detailsOrder && (
-              <>
-                <Button variant="outline" onClick={() => edit(detailsOrder)}>
-                  <Pencil className="h-4 w-4 mr-1" /> Editar
-                </Button>
-                <Button variant="outline" onClick={() => cmd.print(detailsOrder)}>
-                  <Printer className="h-4 w-4 mr-1" /> Reimprimir
-                </Button>
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }

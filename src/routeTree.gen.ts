@@ -14,6 +14,7 @@ import { Route as AbertasRouteImport } from './routes/abertas'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as HistoricoRouteImport } from './routes/historico'
+import { Route as ComandaIdRouteImport } from './routes/comanda.$id'
 import { Route as ImprimirIdRouteImport } from './routes/imprimir.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -41,6 +42,11 @@ const HistoricoRoute = HistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ComandaIdRoute = ComandaIdRouteImport.update({
+  id: '/comanda/$id',
+  path: '/comanda/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImprimirIdRoute = ImprimirIdRouteImport.update({
   id: '/imprimir/$id',
   path: '/imprimir/$id',
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
+  '/comanda/$id': typeof ComandaIdRoute
   '/imprimir/$id': typeof ImprimirIdRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
+  '/comanda/$id': typeof ComandaIdRoute
   '/imprimir/$id': typeof ImprimirIdRoute
 }
 export interface FileRoutesById {
@@ -70,6 +78,7 @@ export interface FileRoutesById {
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
+  '/comanda/$id': typeof ComandaIdRoute
   '/imprimir/$id': typeof ImprimirIdRoute
 }
 export interface FileRouteTypes {
@@ -80,6 +89,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
+    | '/comanda/$id'
     | '/imprimir/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -88,6 +98,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
+    | '/comanda/$id'
     | '/imprimir/$id'
   id:
     | '__root__'
@@ -96,6 +107,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
+    | '/comanda/$id'
     | '/imprimir/$id'
   fileRoutesById: FileRoutesById
 }
@@ -105,6 +117,7 @@ export interface RootRouteChildren {
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   DashboardRoute: typeof DashboardRoute
   HistoricoRoute: typeof HistoricoRoute
+  ComandaIdRoute: typeof ComandaIdRoute
   ImprimirIdRoute: typeof ImprimirIdRoute
 }
 
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoricoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/comanda/$id': {
+      id: '/comanda/$id'
+      path: '/comanda/$id'
+      fullPath: '/comanda/$id'
+      preLoaderRoute: typeof ComandaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/imprimir/$id': {
       id: '/imprimir/$id'
       path: '/imprimir/$id'
@@ -161,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfiguracoesRoute: ConfiguracoesRoute,
   DashboardRoute: DashboardRoute,
   HistoricoRoute: HistoricoRoute,
+  ComandaIdRoute: ComandaIdRoute,
   ImprimirIdRoute: ImprimirIdRoute,
 }
 export const routeTree = rootRouteImport

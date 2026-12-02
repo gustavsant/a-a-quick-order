@@ -172,8 +172,9 @@ export function SetupWizard() {
               <div>
                 <h2 className="font-display text-2xl">O que você serve?</h2>
                 <p className="text-sm text-muted-foreground">
-                  Os itens do cardápio viram botões rápidos na tela de nova comanda. Use "preço
-                  livre" para itens montados na hora.
+                  Os itens do cardápio viram botões rápidos para lançar nas comandas. Marque "Para
+                  cozinha" nos pratos que devem sair impressos para a cozinha (com observação, ex.:
+                  "sem sal"). Use "preço livre" para itens com valor definido na hora.
                 </p>
               </div>
               <ProductsEditor value={products} onChange={setProducts} />

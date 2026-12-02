@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Save, Store, UtensilsCrossed, Printer, Smartphone, DatabaseBackup } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { Receipt } from "@/components/Receipt";
+import { BillPreview, TicketPreview } from "@/components/Receipt";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { PrinterForm } from "@/components/settings/PrinterForm";
 import { ProductsEditor } from "@/components/settings/ProductsEditor";
 import { errorMessage } from "@/lib/api";
 import { useSaveSettings, useSettings } from "@/lib/queries";
-import type { Order, Product } from "@/lib/types";
+import type { KitchenTicket, Order, Product } from "@/lib/types";
 
 const TABS = [
   { value: "loja", label: "Restaurante", icon: Store },
@@ -126,19 +126,27 @@ function StoreTab() {
   const [storeName, setStoreName] = useState(settings.storeName);
   const [footerText, setFooterText] = useState(settings.footerText);
   const [nextNumber, setNextNumber] = useState<number | null>(null); // null = não mexeu
+  const [rate, setRate] = useState(String(settings.serviceRate).replace(".", ","));
+  const rateNum = Number(rate.replace(",", "."));
+  const rateOk = rate.trim() !== "" && Number.isFinite(rateNum) && rateNum >= 0 && rateNum <= 100;
   const dirty =
-    storeName !== settings.storeName || footerText !== settings.footerText || nextNumber !== null;
+    storeName !== settings.storeName ||
+    footerText !== settings.footerText ||
+    nextNumber !== null ||
+    (rateOk && rateNum !== settings.serviceRate);
 
   useEffect(() => {
     if (!dirty) {
       setStoreName(settings.storeName);
       setFooterText(settings.footerText);
+      setRate(String(settings.serviceRate).replace(".", ","));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.storeName, settings.footerText]);
+  }, [settings.storeName, settings.footerText, settings.serviceRate]);
 
   async function submit() {
     if (!storeName.trim()) return toast.error("O nome do restaurante não pode ficar vazio");
+    if (!rateOk) return toast.error("Taxa de serviço inválida (use de 0 a 100)");
     if (nextNumber !== null && nextNumber < settings.nextOrderNumber) {
       if (!confirm("Voltar a numeração pode gerar comandas com número repetido. Continuar?"))
         return;
@@ -147,6 +155,7 @@ function StoreTab() {
       await save({
         storeName: storeName.trim(),
         footerText,
+        serviceRate: Math.round(rateNum * 100) / 100,
         ...(nextNumber !== null ? { nextOrderNumber: nextNumber } : {}),
       });
       setNextNumber(null);
@@ -176,6 +185,19 @@ function StoreTab() {
               onChange={(e) => setFooterText(e.target.value)}
               placeholder="Obrigado pela preferência!"
             />
+          </div>
+          <div>
+            <Label>Taxa de serviço (%)</Label>
+            <Input
+              inputMode="decimal"
+              className="w-40"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              aria-invalid={!rateOk}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Somada na conferência e ao fechar a conta. Use 0 para não cobrar.
+            </p>
           </div>
           <div>
             <Label>Número da próxima comanda</Label>
@@ -231,7 +253,7 @@ function ProductsTab() {
   return (
     <Section
       title="Cardápio e preços"
-      desc="Viram botões rápidos na tela de nova comanda. Categorias agrupam os botões."
+      desc="Viram botões rápidos ao lançar na comanda. Marque “Cozinha” nos pratos que devem ser impressos como pedido para a cozinha."
     >
       <ProductsEditor value={products} onChange={setProducts} />
       <div className="sticky bottom-20 lg:bottom-4 mt-4 flex justify-end">
@@ -245,39 +267,79 @@ function ProductsTab() {
 
 function PrinterTab() {
   const settings = useSettings();
-  const sample = useMemo<Order>(() => {
+  const [show, setShow] = useState<"pedido" | "conferencia">("pedido");
+  const sample = useMemo(() => {
     const now = new Date().toISOString();
-    const [a, b] = settings.products;
-    const items = [a, b].filter(Boolean).map((p, i) => ({
-      id: String(i),
-      name: p.name,
-      qty: i === 0 ? 2 : 1,
-      unitPrice: p.price || 10,
-    }));
-    return {
+    const kitchen = settings.products.filter((p) => p.kitchen && !p.custom);
+    const other = settings.products.filter((p) => !p.kitchen && !p.custom);
+    const [a, b] = kitchen.length ? kitchen : settings.products;
+    const c = other[0];
+    const items = [
+      a && { id: "1", name: a.name, qty: 2, unitPrice: a.price || 30, kitchen: true },
+      b && {
+        id: "2",
+        name: b.name,
+        qty: 1,
+        unitPrice: b.price || 18,
+        kitchen: true,
+        notes: "sem sal",
+      },
+      c && { id: "3", name: c.name, qty: 2, unitPrice: c.price || 6 },
+    ].filter((x): x is NonNullable<typeof x> => !!x);
+    const ticket: KitchenTicket = {
+      n: 1,
+      at: now,
+      by: "Garçom",
+      lines: items
+        .filter((it) => it.kitchen)
+        .map((it) => ({ kind: "add" as const, name: it.name, qty: it.qty, notes: it.notes })),
+    };
+    const order: Order = {
       id: "exemplo",
       number: settings.nextOrderNumber,
-      customerName: "Cliente Exemplo",
+      customerName: "Quarto 12 — Ana",
       items,
-      notes: "Sem cebola",
       total: items.reduce((s, it) => s + it.qty * it.unitPrice, 0),
       status: "pending",
       createdAt: now,
       updatedAt: now,
+      tickets: [ticket],
     };
+    return { order, ticket };
   }, [settings.products, settings.nextOrderNumber]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-4 lg:gap-6">
       <Section
         title="Impressora térmica"
-        desc="O computador-servidor imprime direto, sem janela de impressão — inclusive pedidos feitos nos celulares."
+        desc="O computador-servidor imprime direto, sem janela de impressão — inclusive o que for lançado nos celulares."
       >
         <PrinterForm />
       </Section>
-      <Section title="Prévia do recibo">
-        <div className="rounded-xl border bg-white p-3 overflow-x-auto">
-          <Receipt order={sample} settings={settings} />
+      <Section title="Prévia">
+        <div className="grid grid-cols-2 border border-border rounded-sm mb-3 text-xs uppercase tracking-[0.12em]">
+          {(["pedido", "conferencia"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setShow(k)}
+              className={`h-9 transition-colors ${show === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {k === "pedido" ? "Pedido" : "Conferência"}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground mb-3">
+          {show === "pedido"
+            ? "Vai para a cozinha ao lançar itens marcados como “cozinha”. Sem valores."
+            : "Para o hóspede conferir e pagar: valores, total e total com serviço."}
+        </p>
+        <div className="rounded-sm border bg-white p-3 overflow-x-auto">
+          {show === "pedido" ? (
+            <TicketPreview order={sample.order} ticket={sample.ticket} settings={settings} />
+          ) : (
+            <BillPreview order={sample.order} settings={settings} />
+          )}
         </div>
       </Section>
     </div>

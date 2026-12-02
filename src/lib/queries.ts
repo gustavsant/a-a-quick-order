@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { api, ApiError, errorMessage } from "./api";
 import type {
   DeviceInfo,
+  KitchenTicket,
   Order,
   OrderItem,
   OrdersPage,
@@ -15,7 +16,7 @@ import type {
   SettingsPatch,
   Stats,
 } from "./types";
-import { trackPrint } from "./sync";
+import { printKey, trackPrint } from "./sync";
 
 export interface Bootstrap {
   instanceId: string;
@@ -111,103 +112,134 @@ export function useDevicesQuery() {
 }
 
 export interface NewOrder {
-  id?: string;
+  id: string;
   customerName?: string;
-  whatsappText?: string;
-  items: OrderItem[];
   notes?: string;
-  paymentMethod?: PaymentMethod;
-  paid?: boolean;
-  print?: boolean;
+  items: OrderItem[];
 }
 
-export interface OrderUpdate {
-  customerName?: string | null;
-  whatsappText?: string | null;
-  items?: OrderItem[];
+export interface ItemPatch {
+  qty?: number;
   notes?: string | null;
-  status?: OrderStatus;
-  paymentMethod?: PaymentMethod | null;
-  expectedUpdatedAt?: string;
-  print?: boolean;
+  unitPrice?: number;
 }
 
-type SaveResult = { order: Order; printQueued: boolean };
+type ChangeResponse = { order: Order; ticket?: KitchenTicket; printQueued: boolean };
 
-/** Ações sobre comandas. Os outros dispositivos são avisados pelo servidor. */
+/** Ações sobre comandas. Os outros aparelhos são avisados pelo servidor. */
 export function useOrderActions() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const settings = useSettings();
-
-  const refresh = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["orders"] });
-    void qc.invalidateQueries({ queryKey: ["order"] });
-    void qc.invalidateQueries({ queryKey: ["stats"] });
-  }, [qc]);
-
   const printerReady = settings.printer.type !== "none";
 
-  /** Impressora direta se configurada; senão, janela de impressão do navegador. */
-  const print = useCallback(
-    async (order: Pick<Order, "id" | "number">) => {
-      if (!printerReady) {
-        navigate({ to: "/imprimir/$id", params: { id: order.id } });
-        return;
+  const refresh = useCallback(
+    (order?: Order) => {
+      if (order) qc.setQueryData(["order", order.id], order);
+      void qc.invalidateQueries({ queryKey: ["orders"] });
+      void qc.invalidateQueries({ queryKey: ["stats"] });
+    },
+    [qc],
+  );
+
+  const browserPrint = useCallback(
+    (id: string, search: { tipo: "pedido" | "conferencia"; n?: number; taxa?: number }) =>
+      navigate({ to: "/imprimir/$id", params: { id }, search }),
+    [navigate],
+  );
+
+  /** Depois de lançar/alterar: acompanha a impressão do pedido da cozinha. */
+  const afterChange = useCallback(
+    (r: ChangeResponse, since: number) => {
+      refresh(r.order);
+      /** true quando foi para a tela de impressão do navegador */
+      let navigated = false;
+      if (r.ticket) {
+        const label = `pedido ${r.ticket.n} da comanda #${r.order.number}`;
+        if (r.printQueued) trackPrint(printKey(r.order.id, "pedido", r.ticket.n), label, since);
+        else if (!printerReady) {
+          void browserPrint(r.order.id, { tipo: "pedido", n: r.ticket.n });
+          navigated = true;
+        } else
+          toast.info(`Pedido ${r.ticket.n} registrado`, { description: "Imprima pela comanda." });
       }
-      trackPrint(order.id, order.number);
-      try {
-        await api(`/api/orders/${order.id}/print`, { method: "POST" });
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 409) {
-          toast.dismiss(`print-${order.id}`);
-          navigate({ to: "/imprimir/$id", params: { id: order.id } });
-        } else if (e instanceof ApiError && e.status === 502) {
-          // erro da impressora: o aviso chega pelo evento "print"
-        } else {
-          toast.error(errorMessage(e), { id: `print-${order.id}` });
-        }
-      }
+      return { ...r, navigated };
     },
-    [printerReady, navigate],
+    [refresh, printerReady, browserPrint],
   );
 
-  const afterSave = useCallback(
-    (r: SaveResult, wantPrint: boolean, since: number) => {
-      refresh();
-      if (r.printQueued) trackPrint(r.order.id, r.order.number, since);
-      else if (wantPrint) navigate({ to: "/imprimir/$id", params: { id: r.order.id } });
-    },
-    [refresh, navigate],
-  );
-
-  const create = useCallback(
-    async (input: NewOrder) => {
+  const call = useCallback(
+    async (path: string, method: string, body?: unknown) => {
       const since = Date.now();
-      const r = await api<SaveResult>("/api/orders", { method: "POST", body: input });
-      afterSave(r, !!input.print, since);
-      return r.order;
+      return afterChange(await api<ChangeResponse>(path, { method, body }), since);
     },
-    [afterSave],
+    [afterChange],
   );
 
-  const update = useCallback(
-    async (id: string, patch: OrderUpdate) => {
-      const since = Date.now();
-      const r = await api<SaveResult>(`/api/orders/${id}`, { method: "PATCH", body: patch });
-      afterSave(r, !!patch.print, since);
+  const simple = useCallback(
+    async (path: string, method: string, body?: unknown) => {
+      const r = await api<{ order: Order }>(path, { method, body });
+      refresh(r.order);
       return r.order;
-    },
-    [afterSave],
-  );
-
-  const remove = useCallback(
-    async (id: string) => {
-      await api(`/api/orders/${id}`, { method: "DELETE" });
-      refresh();
     },
     [refresh],
   );
 
-  return { create, update, remove, print, printerReady };
+  /** Imprime a conferência ou um pedido da cozinha (direto ou pelo navegador). */
+  const print = useCallback(
+    async (
+      order: Pick<Order, "id" | "number">,
+      what: { kind: "conferencia"; serviceRate?: number } | { kind: "pedido"; ticket: number },
+    ) => {
+      const search =
+        what.kind === "pedido"
+          ? { tipo: "pedido" as const, n: what.ticket }
+          : { tipo: "conferencia" as const, taxa: what.serviceRate };
+      if (!printerReady) return browserPrint(order.id, search);
+      const key =
+        what.kind === "pedido"
+          ? printKey(order.id, "pedido", what.ticket)
+          : printKey(order.id, "conferencia");
+      const label =
+        what.kind === "pedido"
+          ? `pedido ${what.ticket} da comanda #${order.number}`
+          : `conferência da comanda #${order.number}`;
+      trackPrint(key, label);
+      try {
+        await api(`/api/orders/${order.id}/print`, { method: "POST", body: what });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          toast.dismiss(`print-${key}`);
+          browserPrint(order.id, search);
+        } else if (!(e instanceof ApiError && e.status === 502)) {
+          // 502 = erro da impressora: o aviso chega pelo evento "print"
+          toast.error(errorMessage(e), { id: `print-${key}` });
+        }
+      }
+    },
+    [printerReady, browserPrint],
+  );
+
+  return {
+    printerReady,
+    print,
+    /** abre uma comanda (pode ser vazia) */
+    open: (input: NewOrder) => call("/api/orders", "POST", input),
+    addItems: (id: string, items: OrderItem[]) =>
+      call(`/api/orders/${id}/items`, "POST", { items }),
+    updateItem: (id: string, itemId: string, patch: ItemPatch) =>
+      call(`/api/orders/${id}/items/${itemId}`, "PATCH", patch),
+    removeItem: (id: string, itemId: string) => call(`/api/orders/${id}/items/${itemId}`, "DELETE"),
+    updateInfo: (id: string, patch: { customerName?: string | null; notes?: string | null }) =>
+      simple(`/api/orders/${id}`, "PATCH", patch),
+    close: (id: string, paymentMethod: PaymentMethod, serviceRate: number) =>
+      simple(`/api/orders/${id}/close`, "POST", { paymentMethod, serviceRate }),
+    cancel: (id: string) => simple(`/api/orders/${id}/cancel`, "POST"),
+    reopen: (id: string) => simple(`/api/orders/${id}/reopen`, "POST"),
+    remove: async (id: string) => {
+      await api(`/api/orders/${id}`, { method: "DELETE" });
+      qc.removeQueries({ queryKey: ["order", id] });
+      refresh();
+    },
+  };
 }

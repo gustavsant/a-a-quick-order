@@ -249,7 +249,7 @@ export function PrinterForm() {
               </select>
             </div>
             <div>
-              <Label>Vias por comanda</Label>
+              <Label>Vias de cada impressão</Label>
               <select
                 className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
                 value={draft.copies}
@@ -266,20 +266,15 @@ export function PrinterForm() {
 
           <div className="space-y-3 rounded-xl border p-3">
             <Toggle
-              checked={draft.autoPrint}
-              onChange={(v) => set({ autoPrint: v })}
-              title="Imprimir toda comanda nova automaticamente"
-              desc="Qualquer comanda criada (no PC ou no celular) sai na impressora na hora."
+              checked={draft.kitchenAuto}
+              onChange={(v) => set({ kitchenAuto: v })}
+              title="Imprimir pedidos da cozinha automaticamente"
+              desc="Ao lançar itens marcados como “cozinha” (no PC ou no celular), o pedido sai na hora. A conferência só imprime quando alguém pedir."
             />
             <Toggle
               checked={draft.printLogo}
               onChange={(v) => set({ printLogo: v })}
               title="Imprimir logo"
-            />
-            <Toggle
-              checked={draft.printWhatsappText}
-              onChange={(v) => set({ printWhatsappText: v })}
-              title="Imprimir texto original do WhatsApp"
             />
             <Toggle
               checked={draft.cut}

@@ -3,8 +3,8 @@
  * enfileirados e impressos um de cada vez pelo computador-servidor. O
  * resultado é avisado a todos os dispositivos (evento "print").
  */
-import type { Order, PrintJob, PrinterSettings } from "../../src/lib/types";
-import { buildReceipt, columnsFor } from "../../src/lib/receipt";
+import type { KitchenTicket, Order, PrintJob, PrinterSettings } from "../../src/lib/types";
+import { buildBill, buildKitchenTicket, columnsFor, type ReceiptLine } from "../../src/lib/receipt";
 import { uid } from "../../src/lib/format";
 import type { Store } from "../db";
 import type { EventHub } from "../events";
@@ -23,25 +23,33 @@ export class PrintQueue {
     return isPrinterConfigured(this.store.getSettings().printer);
   }
 
-  /** Bytes ESC/POS da comanda (todas as vias). */
-  render(order: Order, printer: PrinterSettings, title?: string): Buffer {
-    const settings = this.store.getSettings();
-    const logo = printer.printLogo ? this.store.getLogoRaster() : undefined;
-    const lines = buildReceipt(order, {
-      storeName: settings.storeName,
-      footerText: settings.footerText,
-      columns: columnsFor(printer.paperWidth),
-      showLogo: !!logo,
-      printWhatsappText: printer.printWhatsappText,
-      title,
-    });
+  /** Pedido da cozinha sai sozinho quando itens de cozinha são lançados? */
+  kitchenAuto(): boolean {
+    return this.isConfigured() && this.store.getSettings().printer.kitchenAuto !== false;
+  }
+
+  /** Bytes ESC/POS (todas as vias). */
+  private bytes(lines: ReceiptLine[], printer: PrinterSettings, withLogo: boolean): Buffer {
+    const logo = withLogo && printer.printLogo ? this.store.getLogoRaster() : undefined;
     const one = renderEscPos(lines, printer, logo);
     const copies = Math.min(Math.max(printer.copies || 1, 1), 5);
     return Buffer.concat(Array.from({ length: copies }, () => one));
   }
 
+  private billLines(order: Order, printer: PrinterSettings, title?: string, serviceRate?: number) {
+    const settings = this.store.getSettings();
+    return buildBill(order, {
+      storeName: settings.storeName,
+      footerText: settings.footerText,
+      columns: columnsFor(printer.paperWidth),
+      showLogo: printer.printLogo && !!this.store.getLogoRaster(),
+      serviceRate: serviceRate ?? settings.serviceRate,
+      title,
+    });
+  }
+
   private enqueue(
-    meta: Pick<PrintJob, "orderId" | "orderNumber" | "deviceId">,
+    meta: Omit<PrintJob, "id" | "status" | "error">,
     task: () => Promise<void>,
   ): Promise<PrintJob> {
     const run = async (): Promise<PrintJob> => {
@@ -61,19 +69,45 @@ export class PrintQueue {
     return p;
   }
 
-  printOrder(order: Order, deviceId?: string): Promise<PrintJob> {
+  /** CONFERÊNCIA (a conta). */
+  printBill(order: Order, deviceId?: string, serviceRate?: number): Promise<PrintJob> {
     const printer = this.store.getSettings().printer;
-    return this.enqueue({ orderId: order.id, orderNumber: order.number, deviceId }, () =>
-      sendToPrinter(printer, this.render(order, printer)),
+    return this.enqueue(
+      { kind: "conferencia", orderId: order.id, orderNumber: order.number, deviceId },
+      () =>
+        sendToPrinter(
+          printer,
+          this.bytes(this.billLines(order, printer, undefined, serviceRate), printer, true),
+        ),
     );
   }
 
-  /** Imprime um recibo de teste com a configuração informada (ainda não salva). */
+  /** PEDIDO para a cozinha. */
+  printKitchen(order: Order, ticket: KitchenTicket, deviceId?: string): Promise<PrintJob> {
+    const printer = this.store.getSettings().printer;
+    const lines = buildKitchenTicket(order, ticket, { columns: columnsFor(printer.paperWidth) });
+    return this.enqueue(
+      {
+        kind: "pedido",
+        orderId: order.id,
+        orderNumber: order.number,
+        ticket: ticket.n,
+        deviceId,
+      },
+      () => sendToPrinter(printer, this.bytes(lines, printer, false)),
+    );
+  }
+
+  /** Imprime uma conferência de teste com a configuração informada (ainda não salva). */
   printTest(printer: PrinterSettings, deviceId?: string): Promise<PrintJob> {
-    return this.enqueue({ deviceId }, () =>
+    return this.enqueue({ kind: "teste", deviceId }, () =>
       sendToPrinter(
         printer,
-        this.render(testOrder(), { ...printer, copies: 1 }, "TESTE DE IMPRESSÃO"),
+        this.bytes(
+          this.billLines(testOrder(), printer, "TESTE DE IMPRESSÃO"),
+          { ...printer, copies: 1 },
+          true,
+        ),
       ),
     );
   }
@@ -87,7 +121,7 @@ export function testOrder(): Order {
     customerName: "Cliente Teste",
     items: [
       { id: "1", name: "Prato executivo", qty: 2, unitPrice: 17 },
-      { id: "2", name: "Suco de laranja", qty: 1, unitPrice: 6.5, notes: "sem gelo" },
+      { id: "2", name: "Suco de laranja", qty: 1, unitPrice: 6.5 },
     ],
     notes: "Acentuação: ç ã õ á é í ó ú â ê ô à Ç Ã É",
     total: 40.5,
