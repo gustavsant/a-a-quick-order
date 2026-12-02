@@ -478,26 +478,56 @@ export class Store {
     };
   }
 
-  /** mode "all" substitui tudo; "settings" importa só configurações/produtos/logo. */
-  importAll(b: BackupFile, mode: "all" | "settings") {
+  /**
+   * mode "all" substitui tudo; "settings" importa só configurações/produtos/logo;
+   * "merge" importa as configurações e ACRESCENTA as comandas que ainda não existem
+   * (usado para trazer os dados da versão antiga sem apagar o que já foi feito aqui).
+   * Devolve quantas comandas foram gravadas.
+   */
+  importAll(b: BackupFile, mode: "all" | "settings" | "merge"): number {
+    const valid = b.orders.filter(
+      (o) =>
+        o &&
+        typeof o.id === "string" &&
+        Number.isFinite(o.number) &&
+        Array.isArray(o.items) &&
+        !Number.isNaN(new Date(o.createdAt).getTime()),
+    );
+    let written = 0;
     this.transaction(() => {
       this.setMeta("settings", JSON.stringify({ ...b.settings, setupDone: true }));
       if (b.logo) {
         this.setMeta("logo", b.logo);
         this.setMeta("logoVersion", String(Date.now()));
-      } else {
+        if (b.logoRaster) this.setMeta("logoRaster", JSON.stringify(b.logoRaster));
+        else this.deleteMeta("logoRaster");
+      } else if (mode !== "merge") {
+        // em "merge" sem logo, mantém o logo atual
         this.deleteMeta("logo");
+        this.deleteMeta("logoRaster");
         this.setMeta("logoVersion", "0");
       }
-      if (b.logoRaster) this.setMeta("logoRaster", JSON.stringify(b.logoRaster));
-      else this.deleteMeta("logoRaster");
       if (mode === "all") {
         this.db.exec("DELETE FROM orders");
-        for (const o of b.orders)
+        for (const o of valid) {
           this.writeOrder({ ...o, updatedAt: o.updatedAt ?? o.createdAt }, true);
-        this.setMeta("orderCounter", String(Math.max(1, b.orderCounter)));
+          written++;
+        }
+        this.setMeta("orderCounter", String(Math.max(1, Number(b.orderCounter) || 1)));
+      } else if (mode === "merge") {
+        let maxNumber = 0;
+        for (const o of valid) {
+          maxNumber = Math.max(maxNumber, o.number);
+          if (this.getOrder(o.id)) continue;
+          this.writeOrder({ ...o, updatedAt: o.updatedAt ?? o.createdAt }, true);
+          written++;
+        }
+        const current = Number(this.getMeta("orderCounter") ?? 1);
+        const next = Math.max(current, Number(b.orderCounter) || 1, maxNumber + 1);
+        this.setMeta("orderCounter", String(next));
       }
     });
+    return written;
   }
 
   /** Cópia consistente do banco (VACUUM INTO) — usada no backup automático. */

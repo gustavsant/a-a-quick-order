@@ -158,7 +158,7 @@ export function SetupWizard() {
               </div>
               <details className="rounded-xl border p-3">
                 <summary className="text-sm font-medium cursor-pointer">
-                  Já tenho um backup de outra loja
+                  Já tenho um backup ou usava a versão antiga
                 </summary>
                 <div className="mt-3">
                   <BackupPanel compact />

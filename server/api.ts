@@ -472,15 +472,16 @@ export function createApiHandler(ctx: AppContext) {
           return true;
         }
         if (method === "POST") {
-          const mode = url.searchParams.get("mode") === "settings" ? "settings" : "all";
+          const m = url.searchParams.get("mode");
+          const mode = m === "settings" || m === "merge" ? m : "all";
           const body = (await readBody(req, 300_000_000)) as Partial<BackupFile>;
           if (body?.app !== "quick-order" || !body.settings || !Array.isArray(body.orders)) {
             throw new HttpError(400, "Arquivo de backup inválido");
           }
           parse(settingsPatchSchema, { ...body.settings, setupDone: true });
-          store.importAll(body as BackupFile, mode);
+          const written = store.importAll(body as BackupFile, mode);
           hub.broadcast({ type: "reset" });
-          send(res, 200, { ok: true, orders: mode === "all" ? body.orders.length : 0 });
+          send(res, 200, { ok: true, orders: written });
           return true;
         }
       }

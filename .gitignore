@@ -33,3 +33,6 @@ dist-ssr
 
 # Dados locais da instância (banco, backups)
 data/
+
+# Pacotes gerados por "npm run package"
+release/

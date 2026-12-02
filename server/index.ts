@@ -17,6 +17,18 @@ import { renderUnicodeCompact } from "uqr";
 import { createApiHandler, createContext, lanUrls, VERSION } from "./api";
 import { startAutoBackup } from "./backup";
 
+// node:sqlite (o banco) só vem pronto a partir do Node 22.13
+{
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) {
+    console.error(
+      `\n  Este sistema precisa do Node.js 22.13 ou mais novo (instalado: ${process.version}).`,
+    );
+    console.error("  Baixe a versão LTS em https://nodejs.org , instale e abra de novo.\n");
+    process.exit(1);
+  }
+}
+
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   if (i === -1) return undefined;

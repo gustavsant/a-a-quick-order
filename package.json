@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/build-server.mjs",
     "start": "node dist/server.mjs",
+    "package": "npm run build && node scripts/package.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write ."

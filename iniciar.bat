@@ -13,6 +13,17 @@ if errorlevel 1 (
   exit /b 1
 )
 
+node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)"
+if errorlevel 1 (
+  echo.
+  echo  Este sistema precisa do Node.js 22.13 ou mais novo.
+  for /f %%v in ('node -v') do echo  Versao instalada: %%v
+  echo  Baixe a versao LTS em https://nodejs.org , instale e abra este arquivo de novo.
+  echo.
+  pause
+  exit /b 1
+)
+
 if exist "dist\server.mjs" goto iniciar
 
 echo.

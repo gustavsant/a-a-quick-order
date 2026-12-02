@@ -21,14 +21,17 @@ serviço na nuvem:
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Baixe esta pasta (botão _Code → Download ZIP_ no GitHub) e extraia onde quiser, por exemplo
-   `C:\QuickOrder`.
+2. Copie o pacote **`QuickOrder-v2.0.0.zip`** para o computador da loja e extraia onde quiser,
+   por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
-   - Na primeira vez ele instala e compila o sistema (precisa de internet, leva 1–2 minutos).
    - Se o Windows perguntar sobre o firewall, **permita em redes privadas** — senão os celulares
      não conseguem conectar.
 4. O navegador abre sozinho em `http://localhost:3000` com o **assistente de configuração**:
    nome da loja, logo, cor e produtos.
+
+O pacote já vem compilado: não precisa de internet nem de `npm install`. Se você baixou o código
+direto do GitHub (_Code → Download ZIP_), o `iniciar.bat` também funciona — na primeira vez ele
+instala e compila sozinho (precisa de internet, leva 1–2 minutos).
 
 Deixe a janela preta aberta enquanto a loja estiver funcionando (pode minimizar).
 
@@ -91,6 +94,15 @@ Cada pasta instalada é uma loja independente: os dados ficam em `data/` dentro 
 Opções do servidor: `--port 3000` (ou `PORT`), `--data ./data` (ou `DATA_DIR`) e `--open` (abre o
 navegador).
 
+## Veio da versão antiga?
+
+A versão anterior guardava as comandas dentro do navegador de cada aparelho. Para trazer comandas,
+produtos, nome e logo: **Configurações → Backup → Trazer dados da versão antiga** (também aparece
+no assistente inicial). Arraste o botão **"Exportar Quick Order antigo"** para a barra de
+favoritos, abra o site antigo no navegador onde as comandas foram feitas, clique no favorito e
+importe o arquivo baixado. A numeração continua de onde parou, e importar de novo não duplica
+comandas.
+
 ## Dados e backup
 
 - Banco: `data/quick-order.db` (SQLite).
@@ -99,8 +111,9 @@ navegador).
 
 ## Atualizar
 
-Baixe a versão nova por cima da pasta (sem apagar `data/`), apague a pasta `dist/` e rode o
-`iniciar.bat` de novo — ele recompila.
+Feche a janela do servidor, extraia o pacote novo por cima da pasta (a pasta `data/`, com as
+comandas, é mantida) e rode o `iniciar.bat` de novo. Se estiver usando o código do GitHub em vez do
+pacote, apague também a pasta `dist/` para ele recompilar.
 
 ## Desenvolvimento
 
@@ -108,6 +121,7 @@ Baixe a versão nova por cima da pasta (sem apagar `data/`), apague a pasta `dis
 npm install
 npm run dev        # site + API + sincronização + impressão, com recarga automática
 npm run build      # gera dist/client (site) e dist/server.mjs (servidor, sem dependências)
+npm run package    # build + release/QuickOrder-vX.zip pronto para instalar em outro computador
 npm start          # roda a versão compilada
 npm run typecheck
 ```
