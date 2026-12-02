@@ -36,3 +36,4 @@ data/
 
 # Pacotes gerados por "npm run package"
 release/
+/QuickOrder-*.zip
