@@ -1,145 +1,306 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState, useEffect } from "react";
-import { Plus, Trash2, Upload, Save } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Save, Store, UtensilsCrossed, Printer, Smartphone, DatabaseBackup } from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Receipt } from "@/components/Receipt";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { useSettings } from "@/lib/storage";
-import type { AcaiSize } from "@/lib/types";
-import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BackupPanel } from "@/components/settings/BackupPanel";
+import { HuePicker, LogoPicker } from "@/components/settings/BrandingPickers";
+import {
+  ConnectedDevices,
+  ConnectPhones,
+  PinSettings,
+  ThisDevice,
+} from "@/components/settings/DevicesPanel";
+import { PrinterForm } from "@/components/settings/PrinterForm";
+import { ProductsEditor } from "@/components/settings/ProductsEditor";
+import { errorMessage } from "@/lib/api";
+import { useSaveSettings, useSettings } from "@/lib/queries";
+import type { Order, Product } from "@/lib/types";
+
+const TABS = [
+  { value: "loja", label: "Loja", icon: Store },
+  { value: "produtos", label: "Produtos", icon: UtensilsCrossed },
+  { value: "impressora", label: "Impressora", icon: Printer },
+  { value: "aparelhos", label: "Aparelhos", icon: Smartphone },
+  { value: "backup", label: "Backup", icon: DatabaseBackup },
+] as const;
+type Tab = (typeof TABS)[number]["value"];
 
 export const Route = createFileRoute("/configuracoes")({
-  head: () => ({
-    meta: [
-      { title: "Configurações — Açaí PDV" },
-      { name: "description", content: "Cadastre tamanhos, logo e dados do estabelecimento." },
-    ],
-  }),
+  validateSearch: (s: Record<string, unknown>): { aba?: Tab } =>
+    TABS.some((t) => t.value === s.aba) ? { aba: s.aba as Tab } : {},
   component: Configuracoes,
 });
 
 function Configuracoes() {
-  const [settings, setSettings] = useSettings();
+  const { aba = "loja" } = Route.useSearch();
+  const navigate = useNavigate();
+
+  return (
+    <AppShell title="Configurações">
+      <div className="p-4 lg:p-8 max-w-5xl mx-auto">
+        <header className="mb-4 lg:mb-6">
+          <h1 className="text-2xl lg:text-4xl font-display font-bold">Configurações</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Valem para todos os aparelhos da loja — mudou aqui, muda em todos na hora.
+          </p>
+        </header>
+
+        <Tabs
+          value={aba}
+          onValueChange={(v) =>
+            navigate({ to: "/configuracoes", search: { aba: v as Tab }, replace: true })
+          }
+        >
+          <TabsList className="w-full h-auto grid grid-cols-5 mb-4">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              return (
+                <TabsTrigger
+                  key={t.value}
+                  value={t.value}
+                  className="flex-col sm:flex-row gap-1 py-2 text-[11px] sm:text-sm"
+                >
+                  <Icon className="h-4 w-4" />
+                  {t.label}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+          <TabsContent value="loja">
+            <StoreTab />
+          </TabsContent>
+          <TabsContent value="produtos">
+            <ProductsTab />
+          </TabsContent>
+          <TabsContent value="impressora">
+            <PrinterTab />
+          </TabsContent>
+          <TabsContent value="aparelhos">
+            <DevicesTab />
+          </TabsContent>
+          <TabsContent value="backup">
+            <Section
+              title="Backup e outra instalação"
+              desc="Leve a loja para outro computador ou guarde uma cópia de segurança."
+            >
+              <BackupPanel />
+            </Section>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </AppShell>
+  );
+}
+
+function Section({
+  title,
+  desc,
+  children,
+}: {
+  title: string;
+  desc?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="border-0 shadow-[var(--shadow-md)]">
+      <CardHeader>
+        <CardTitle className="font-display">{title}</CardTitle>
+        {desc && <CardDescription>{desc}</CardDescription>}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+
+function StoreTab() {
+  const settings = useSettings();
+  const save = useSaveSettings();
   const [storeName, setStoreName] = useState(settings.storeName);
-  const [footerText, setFooterText] = useState(settings.footerText || "");
-  const [sizes, setSizes] = useState<AcaiSize[]>(settings.sizes);
-  const [logo, setLogo] = useState<string | undefined>(settings.logoDataUrl);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [footerText, setFooterText] = useState(settings.footerText);
+  const [nextNumber, setNextNumber] = useState<number | null>(null); // null = não mexeu
+  const dirty =
+    storeName !== settings.storeName || footerText !== settings.footerText || nextNumber !== null;
 
   useEffect(() => {
-    setStoreName(settings.storeName);
-    setFooterText(settings.footerText || "");
-    setSizes(settings.sizes);
-    setLogo(settings.logoDataUrl);
-  }, [settings]);
-
-  function onLogo(file: File | null) {
-    if (!file) return;
-    if (file.size > 500_000) {
-      toast.error("Logo muito grande (máx 500KB)");
-      return;
+    if (!dirty) {
+      setStoreName(settings.storeName);
+      setFooterText(settings.footerText);
     }
-    const reader = new FileReader();
-    reader.onload = () => setLogo(reader.result as string);
-    reader.readAsDataURL(file);
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.storeName, settings.footerText]);
 
-  function addSize() {
-    setSizes((p) => [...p, { id: crypto.randomUUID(), name: "Novo tamanho", price: 0 }]);
-  }
-  function updateSize(id: string, patch: Partial<AcaiSize>) {
-    setSizes((p) => p.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-  }
-  function removeSize(id: string) {
-    setSizes((p) => p.filter((s) => s.id !== id));
-  }
-
-  function save() {
-    setSettings((prev) => ({
-      ...prev,
-      storeName: storeName.trim() || "Açaí",
-      footerText: footerText.trim(),
-      sizes,
-      logoDataUrl: logo,
-    }));
-    toast.success("Configurações salvas");
+  async function submit() {
+    if (!storeName.trim()) return toast.error("O nome da loja não pode ficar vazio");
+    if (nextNumber !== null && nextNumber < settings.nextOrderNumber) {
+      if (!confirm("Voltar a numeração pode gerar comandas com número repetido. Continuar?"))
+        return;
+    }
+    try {
+      await save({
+        storeName: storeName.trim(),
+        footerText,
+        ...(nextNumber !== null ? { nextOrderNumber: nextNumber } : {}),
+      });
+      setNextNumber(null);
+      toast.success("Dados da loja salvos");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
   }
 
   return (
-    <AppShell>
-      <div className="p-4 lg:p-8 max-w-5xl mx-auto">
-        <header className="mb-4 lg:mb-6 flex items-center justify-between gap-3 flex-wrap">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
+      <Section title="Identidade">
+        <div className="space-y-4">
           <div>
-            <h1 className="text-2xl lg:text-4xl font-display font-bold">Configurações</h1>
-            <p className="text-sm text-muted-foreground mt-0.5">Personalize sua loja e tamanhos</p>
+            <Label>Nome da loja</Label>
+            <Input
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+              maxLength={80}
+            />
           </div>
-          <Button onClick={save} className="bg-gradient-to-r from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground shadow-[var(--shadow-glow)] h-11">
-            <Save className="h-4 w-4 mr-1" /> Salvar
-          </Button>
-        </header>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
-          <Card className="border-0 shadow-[var(--shadow-md)]">
-            <CardHeader><CardTitle className="font-display">Identidade</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <Label>Nome do estabelecimento</Label>
-                <Input value={storeName} onChange={(e) => setStoreName(e.target.value)} />
-              </div>
-              <div>
-                <Label>Logo (PNG/JPG, máx 500KB)</Label>
-                <div className="flex items-center gap-3 mt-2">
-                  <div className="h-20 w-20 rounded-xl bg-muted border flex items-center justify-center overflow-hidden">
-                    {logo ? <img src={logo} alt="logo" className="max-h-full max-w-full" /> : <span className="text-xs text-muted-foreground">sem logo</span>}
-                  </div>
-                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onLogo(e.target.files?.[0] ?? null)} />
-                  <Button variant="outline" onClick={() => fileRef.current?.click()}>
-                    <Upload className="h-4 w-4 mr-1" /> Enviar
-                  </Button>
-                  {logo && <Button variant="ghost" onClick={() => setLogo(undefined)}>Remover</Button>}
-                </div>
-              </div>
-              <div>
-                <Label>Texto de rodapé do recibo</Label>
-                <Textarea rows={3} value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="Obrigado pela preferência!" />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-0 shadow-[var(--shadow-md)]">
-            <CardHeader className="flex-row items-center justify-between">
-              <CardTitle className="font-display">Tamanhos & preços</CardTitle>
-              <Button size="sm" variant="outline" onClick={addSize}><Plus className="h-4 w-4 mr-1" /> Adicionar</Button>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {sizes.map((s) => (
-                <div key={s.id} className="p-3 rounded-xl border bg-muted/30 space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Input className="flex-1 h-10" value={s.name} onChange={(e) => updateSize(s.id, { name: e.target.value })} />
-                    <Button size="icon" variant="ghost" onClick={() => removeSize(s.id)} className="h-10 w-10 shrink-0">
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1 flex-1">
-                      <span className="text-xs text-muted-foreground">R$</span>
-                      <Input type="number" inputMode="decimal" step="0.01" className="h-10" value={s.price} onChange={(e) => updateSize(s.id, { price: parseFloat(e.target.value) || 0 })} />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Switch checked={!!s.custom} onCheckedChange={(v) => updateSize(s.id, { custom: v })} />
-                      <span className="text-xs">Custom</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          <div>
+            <Label>Texto no fim do recibo</Label>
+            <Textarea
+              rows={3}
+              value={footerText}
+              onChange={(e) => setFooterText(e.target.value)}
+              placeholder="Obrigado pela preferência!"
+            />
+          </div>
+          <div>
+            <Label>Número da próxima comanda</Label>
+            <Input
+              type="number"
+              min={1}
+              className="w-40"
+              value={nextNumber ?? settings.nextOrderNumber}
+              onChange={(e) => setNextNumber(Math.max(1, Number(e.target.value) || 1))}
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={submit} disabled={!dirty}>
+              <Save className="h-4 w-4 mr-1" /> Salvar
+            </Button>
+          </div>
         </div>
+      </Section>
+      <div className="space-y-4 lg:space-y-6">
+        <Section title="Logo" desc="Aparece no menu, no ícone do app e no recibo.">
+          <LogoPicker />
+        </Section>
+        <Section title="Cor do sistema">
+          <HuePicker />
+        </Section>
       </div>
-    </AppShell>
+    </div>
+  );
+}
+
+function ProductsTab() {
+  const settings = useSettings();
+  const save = useSaveSettings();
+  const [products, setProducts] = useState<Product[]>(settings.products);
+  const dirty = JSON.stringify(products) !== JSON.stringify(settings.products);
+
+  useEffect(() => {
+    if (!dirty) setProducts(settings.products);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.products]);
+
+  async function submit() {
+    const clean = products.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim() }));
+    try {
+      await save({ products: clean });
+      setProducts(clean);
+      toast.success("Produtos salvos");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+
+  return (
+    <Section
+      title="Produtos e preços"
+      desc="Viram botões rápidos na tela de nova comanda. Categorias agrupam os botões."
+    >
+      <ProductsEditor value={products} onChange={setProducts} />
+      <div className="sticky bottom-20 lg:bottom-4 mt-4 flex justify-end">
+        <Button onClick={submit} disabled={!dirty} className="shadow-[var(--shadow-lg)]">
+          <Save className="h-4 w-4 mr-1" /> Salvar produtos
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
+function PrinterTab() {
+  const settings = useSettings();
+  const sample = useMemo<Order>(() => {
+    const now = new Date().toISOString();
+    const [a, b] = settings.products;
+    const items = [a, b].filter(Boolean).map((p, i) => ({
+      id: String(i),
+      name: p.name,
+      qty: i === 0 ? 2 : 1,
+      unitPrice: p.price || 10,
+    }));
+    return {
+      id: "exemplo",
+      number: settings.nextOrderNumber,
+      customerName: "Cliente Exemplo",
+      items,
+      notes: "Sem granola",
+      total: items.reduce((s, it) => s + it.qty * it.unitPrice, 0),
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    };
+  }, [settings.products, settings.nextOrderNumber]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-4 lg:gap-6">
+      <Section
+        title="Impressora térmica"
+        desc="O computador-servidor imprime direto, sem janela de impressão — inclusive pedidos feitos nos celulares."
+      >
+        <PrinterForm />
+      </Section>
+      <Section title="Prévia do recibo">
+        <div className="rounded-xl border bg-white p-3 overflow-x-auto">
+          <Receipt order={sample} settings={settings} />
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function DevicesTab() {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
+      <Section title="Conectar celulares" desc="Os celulares viram terminais de pedido desta loja.">
+        <ConnectPhones />
+      </Section>
+      <div className="space-y-4 lg:space-y-6">
+        <Section title="Aparelhos conectados agora">
+          <ConnectedDevices />
+          <div className="mt-4">
+            <ThisDevice />
+          </div>
+        </Section>
+        <Section title="PIN de acesso">
+          <PinSettings />
+        </Section>
+      </div>
+    </div>
   );
 }

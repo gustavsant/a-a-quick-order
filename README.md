@@ -1,0 +1,125 @@
+# Quick Order — comandas para a sua loja
+
+Sistema de comandas que roda **no computador da loja**, sem depender de internet ou de
+serviço na nuvem:
+
+- **O PC é o servidor.** Ele guarda os dados (banco SQLite local), serve o site e fala direto
+  com a impressora térmica.
+- **Os celulares são terminais.** Conectados no mesmo Wi-Fi, abrem o sistema pelo navegador e
+  fazem pedidos. Tudo que muda em um aparelho aparece **na hora** em todos os outros.
+- **Impressão direta.** A comanda sai na impressora térmica sem abrir a janela de impressão —
+  inclusive quando o pedido foi feito no celular.
+- **Cada instalação é uma loja.** Nome, logo, cor, produtos e impressora são configurados pela
+  própria tela. Para outra loja, é só instalar outra cópia.
+
+```
+  Celular (garçom) ──┐                        ┌── Impressora térmica (USB ou rede)
+  Celular (balcão) ──┼── Wi-Fi ── PC da loja ─┤
+  Tablet ────────────┘     (servidor + banco) └── data/quick-order.db
+```
+
+## Instalação (Windows)
+
+1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
+2. Baixe esta pasta (botão _Code → Download ZIP_ no GitHub) e extraia onde quiser, por exemplo
+   `C:\QuickOrder`.
+3. Dê dois cliques em **`iniciar.bat`**.
+   - Na primeira vez ele instala e compila o sistema (precisa de internet, leva 1–2 minutos).
+   - Se o Windows perguntar sobre o firewall, **permita em redes privadas** — senão os celulares
+     não conseguem conectar.
+4. O navegador abre sozinho em `http://localhost:3000` com o **assistente de configuração**:
+   nome da loja, logo, cor e produtos.
+
+Deixe a janela preta aberta enquanto a loja estiver funcionando (pode minimizar).
+
+**Iniciar junto com o Windows:** aperte `Win + R`, digite `shell:startup` e coloque ali um atalho
+para o `iniciar.bat`.
+
+### Linux / macOS
+
+```bash
+./iniciar.sh
+```
+
+## Conectar os celulares
+
+Em **Configurações → Aparelhos** aparece um QR code (ele também aparece na janela do servidor).
+No celular, conectado no **mesmo Wi-Fi** do computador, aponte a câmera e abra o link. Use
+"Adicionar à tela inicial" para ter um ícone de app com o logo da loja.
+
+Dicas:
+
+- Defina um **PIN de acesso** (Configurações → Aparelhos) para que clientes no Wi-Fi da loja não
+  abram o sistema. O celular pede o PIN só uma vez; o PC-servidor nunca pede.
+- Dê um nome a cada aparelho ("Celular do caixa") — ele aparece nas comandas e na lista de
+  aparelhos conectados.
+- Configure no roteador um **IP fixo** (reserva de DHCP) para o computador, assim o endereço
+  salvo nos celulares não muda.
+
+## Impressora térmica
+
+Em **Configurações → Impressora**:
+
+| Tipo                         | Quando usar                                                                                                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **USB / instalada neste PC** | Impressora ligada no computador-servidor. Ela precisa estar instalada no Windows (driver do fabricante, ou o driver **"Generic / Text Only"**). O sistema envia os dados direto em modo RAW. |
+| **Impressora de rede**       | Impressora com cabo de rede ou Wi-Fi. Informe o IP (aparece no auto-teste: segure o botão FEED ao ligar). A porta quase sempre é 9100.                                                       |
+| **Avançado**                 | Impressora Bluetooth/serial pareada como porta COM (`\\.\COM3`) ou dispositivo no Linux (`/dev/usb/lp0`).                                                                                    |
+| **Janela do navegador**      | Sem impressão direta — usa a janela de impressão do aparelho, como antes.                                                                                                                    |
+
+Use **Imprimir teste**. Se os acentos saírem trocados, mude a opção **Acentuação**
+(CP850 → CP860 → Sem acentos). Funciona com impressoras ESC/POS de 58 mm e 80 mm (Epson, Elgin,
+Bematech, Knup, Tanca, POS-58/80 genéricas…).
+
+Ative **"Imprimir toda comanda nova automaticamente"** para que todo pedido feito nos celulares
+saia no balcão na hora. Se a impressora falhar (sem papel, desligada), todos os aparelhos recebem
+o aviso.
+
+## Outra loja / nova instância
+
+Cada pasta instalada é uma loja independente: os dados ficam em `data/` dentro dela.
+
+- **Outro computador:** instale a pasta lá e rode o `iniciar.bat` — começa do zero com o
+  assistente. Para levar produtos, logo e visual de uma loja existente, use
+  **Configurações → Backup → Baixar backup** na loja antiga e **"Só configurações e produtos"** na
+  nova (dá para fazer isso direto no assistente).
+- **Mudar de computador mantendo tudo:** baixe o backup completo e use **"Restaurar tudo"** no
+  computador novo (ou copie a pasta `data/`).
+- **Duas lojas no mesmo computador:** copie a pasta inteira e rode a segunda numa porta
+  diferente: `set PORT=3001` antes do `iniciar.bat`, ou `node dist/server.mjs --port 3001`.
+
+Opções do servidor: `--port 3000` (ou `PORT`), `--data ./data` (ou `DATA_DIR`) e `--open` (abre o
+navegador).
+
+## Dados e backup
+
+- Banco: `data/quick-order.db` (SQLite).
+- Cópia automática por dia em `data/backups/` (mantém os últimos 30 dias).
+- Backup manual (arquivo `.json` com tudo) em **Configurações → Backup**.
+
+## Atualizar
+
+Baixe a versão nova por cima da pasta (sem apagar `data/`), apague a pasta `dist/` e rode o
+`iniciar.bat` de novo — ele recompila.
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev        # site + API + sincronização + impressão, com recarga automática
+npm run build      # gera dist/client (site) e dist/server.mjs (servidor, sem dependências)
+npm start          # roda a versão compilada
+npm run typecheck
+```
+
+Estrutura:
+
+- `src/` — site (React + TanStack Router + React Query). `src/lib/receipt.ts` define o layout do
+  recibo, usado tanto na prévia quanto na impressão.
+- `server/` — servidor Node sem dependências nativas: `db.ts` (SQLite via `node:sqlite`),
+  `api.ts` (rotas), `events.ts` (tempo real via Server-Sent Events), `printer/` (ESC/POS e envio
+  para a impressora), `vite-plugin.ts` (monta a API dentro do `npm run dev`).
+
+Observação: como os celulares acessam por `http://IP` (sem HTTPS), o navegador não libera a
+leitura da área de transferência — no celular, o botão "Colar do WhatsApp" abre o campo de texto
+para você colar manualmente (os itens são reconhecidos ao colar).
