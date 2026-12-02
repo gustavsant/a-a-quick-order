@@ -5,8 +5,8 @@
  * Os mesmos layouts são usados na pré-visualização no navegador
  * (components/Receipt.tsx) e na impressão direta ESC/POS (server/printer/escpos.ts).
  */
-import type { KitchenTicket, Order } from "./types";
-import { billOf, PAYMENT_LABELS } from "./types";
+import type { BillLang, KitchenTicket, Order, OrderItem, Product } from "./types";
+import { billOf, DEFAULT_FOOTER_EN, PAYMENT_LABELS, PAYMENT_LABELS_EN } from "./types";
 import { formatBRL } from "./format";
 
 export type Align = "left" | "center" | "right";
@@ -35,6 +35,12 @@ export interface BillOptions {
   serviceRate: number;
   /** título no lugar de "CONFERÊNCIA" (ex: "TESTE DE IMPRESSÃO") */
   title?: string;
+  /** idioma da conferência (padrão: português) */
+  lang?: BillLang;
+  /** rodapé usado na conferência em inglês */
+  footerTextEn?: string;
+  /** cardápio atual, para os nomes em inglês dos itens */
+  products?: Product[];
 }
 
 export interface KitchenOptions {
@@ -46,6 +52,8 @@ export function columnsFor(paperWidth: 58 | 80): number {
 }
 
 const money = (v: number) => formatBRL(v).replace(/\u00a0/g, " ");
+const moneyEn = (v: number) =>
+  `R$ ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Quebra o texto em linhas de no máximo `width` caracteres (respeita \n). */
 export function wrap(text: string, width: number): string[] {
@@ -133,7 +141,52 @@ const dateTime = (iso: string) => {
   )}`;
 };
 
+/** "02 Dec 15:15": dia antes do mês, sem confundir com o formato americano */
+const dateTimeEn = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} ${d.toLocaleTimeString(
+    "en-GB",
+    { hour: "2-digit", minute: "2-digit" },
+  )}`;
+};
+
 const upper = (t: string) => t.toLocaleUpperCase("pt-BR");
+
+/** Textos da conferência nos dois idiomas. */
+const BILL_TEXT = {
+  pt: {
+    open: "CONFERÊNCIA",
+    paid: "CONTA PAGA",
+    cancelled: "*** COMANDA CANCELADA ***",
+    tab: "Comanda",
+    guest: "Cliente",
+    opened: "Aberta em",
+    paidAt: "Paga em",
+    printed: "Emitida em",
+    empty: "Nenhum item lançado.",
+    service: "Taxa de serviço",
+    totalService: "TOTAL COM SERVIÇO",
+    paidWith: "Pago em",
+    notes: "Obs:",
+    fiscal: "Não é documento fiscal",
+  },
+  en: {
+    open: "BILL",
+    paid: "RECEIPT",
+    cancelled: "*** CANCELLED ***",
+    tab: "Tab",
+    guest: "Guest",
+    opened: "Opened",
+    paidAt: "Paid",
+    printed: "Printed",
+    empty: "No items.",
+    service: "Service charge",
+    totalService: "TOTAL INCL. SERVICE",
+    paidWith: "Paid by",
+    notes: "Notes:",
+    fiscal: "Not a tax invoice",
+  },
+} as const;
 
 /** PEDIDO para a cozinha: itens em letra alta, sem valores. */
 export function buildKitchenTicket(
@@ -173,13 +226,14 @@ export function buildKitchenTicket(
 }
 
 /** Junta itens iguais (mesmo nome e preço) lançados em momentos diferentes. */
-function mergeForBill(order: Order) {
+function mergeForBill(order: Order, nameOf: (it: OrderItem) => string) {
   const map = new Map<string, { name: string; qty: number; unitPrice: number }>();
   for (const it of order.items) {
-    const k = `${it.name}\u0000${it.unitPrice}`;
+    const name = nameOf(it);
+    const k = `${name}\u0000${it.unitPrice}`;
     const cur = map.get(k);
     if (cur) cur.qty += it.qty;
-    else map.set(k, { name: it.name, qty: it.qty, unitPrice: it.unitPrice });
+    else map.set(k, { name, qty: it.qty, unitPrice: it.unitPrice });
   }
   return [...map.values()];
 }
@@ -187,51 +241,59 @@ function mergeForBill(order: Order) {
 /** CONFERÊNCIA: a conta com valores unitários, totais e taxa de serviço. */
 export function buildBill(order: Order, opts: BillOptions): ReceiptLine[] {
   const W = opts.columns;
+  const en = opts.lang === "en";
+  const t = BILL_TEXT[en ? "en" : "pt"];
+  const fmt = en ? moneyEn : money;
+  const when = en ? dateTimeEn : dateTime;
   const { lines, text, raw, fitsDouble, divider } = writer(W);
   const cols = (l: string, r: string, o: TextOpts = {}) => {
-    for (const t of twoCols(l, r, W)) raw(t, o);
+    for (const line of twoCols(l, r, W)) raw(line, o);
   };
+  // em inglês, usa o nome em inglês cadastrado no cardápio (se houver)
+  const english = new Map(
+    (opts.products ?? []).filter((p) => p.nameEn?.trim()).map((p) => [p.id, p.nameEn!.trim()]),
+  );
+  const nameOf = (it: OrderItem) => (en && it.productId && english.get(it.productId)) || it.name;
 
   if (opts.showLogo) lines.push({ kind: "logo" });
   const store = opts.storeName.trim();
   if (store) text(store, { align: "center", bold: true, double: fitsDouble(store) });
 
-  const title = opts.title ?? (order.status === "paid" ? "CONTA PAGA" : "CONFERÊNCIA");
+  const title = opts.title ?? (order.status === "paid" ? t.paid : t.open);
   text(title, { align: "center", bold: true, double: fitsDouble(title) });
-  if (order.status === "cancelled")
-    text("*** COMANDA CANCELADA ***", { align: "center", bold: true });
+  if (order.status === "cancelled") text(t.cancelled, { align: "center", bold: true });
   divider();
 
-  text(`Comanda #${order.number}`, { bold: true });
-  if (order.customerName?.trim()) text(`Cliente: ${order.customerName.trim()}`, { bold: true });
-  text(`Aberta em: ${dateTime(order.createdAt)}`);
+  text(`${t.tab} #${order.number}`, { bold: true });
+  if (order.customerName?.trim()) text(`${t.guest}: ${order.customerName.trim()}`, { bold: true });
+  text(`${t.opened}: ${when(order.createdAt)}`);
   text(
     order.status === "paid" && order.paidAt
-      ? `Paga em: ${dateTime(order.paidAt)}`
-      : `Emitida em: ${dateTime(new Date().toISOString())}`,
+      ? `${t.paidAt}: ${when(order.paidAt)}`
+      : `${t.printed}: ${when(new Date().toISOString())}`,
   );
   divider();
 
-  const items = mergeForBill(order);
-  if (!items.length) text("Nenhum item lançado.", { align: "center" });
+  const items = mergeForBill(order, nameOf);
+  if (!items.length) text(t.empty, { align: "center" });
   for (const it of items) {
     text(`${it.qty}x ${it.name}`);
-    cols(`   ${it.qty} x ${money(it.unitPrice)}`, money(it.qty * it.unitPrice));
+    cols(`   ${it.qty} x ${fmt(it.unitPrice)}`, fmt(it.qty * it.unitPrice));
   }
   divider();
 
   const bill = billOf(order, opts.serviceRate);
-  cols("Subtotal", money(bill.subtotal));
+  cols("Subtotal", fmt(bill.subtotal));
   if (bill.rate > 0) {
-    const pct = String(bill.rate).replace(".", ",");
-    cols(`Taxa de serviço (${pct}%)`, money(bill.fee));
+    const pct = en ? String(bill.rate) : String(bill.rate).replace(".", ",");
+    cols(`${t.service} (${pct}%)`, fmt(bill.fee));
     divider();
-    text(`TOTAL COM SERVIÇO (${pct}%)`, { bold: true });
+    text(`${t.totalService} (${pct}%)`, { bold: true });
   } else {
     divider();
     text("TOTAL", { bold: true });
   }
-  const totalStr = money(bill.total);
+  const totalStr = fmt(bill.total);
   text(totalStr, {
     align: "right",
     bold: true,
@@ -241,21 +303,22 @@ export function buildBill(order: Order, opts: BillOptions): ReceiptLine[] {
 
   if (order.status === "paid") {
     divider();
-    text(`Pago em ${order.paymentMethod ? PAYMENT_LABELS[order.paymentMethod] : "—"}`, {
-      align: "center",
-      bold: true,
-    });
+    const method = order.paymentMethod
+      ? (en ? PAYMENT_LABELS_EN : PAYMENT_LABELS)[order.paymentMethod]
+      : "—";
+    text(`${t.paidWith} ${method}`, { align: "center", bold: true });
   }
 
   if (order.notes?.trim()) {
     divider();
-    text("Obs:", { bold: true });
+    text(t.notes, { bold: true });
     text(order.notes.trim());
   }
 
   divider();
-  if (opts.footerText?.trim()) text(opts.footerText.trim(), { align: "center" });
-  text("Não é documento fiscal", { align: "center" });
+  const footer = en ? (opts.footerTextEn ?? DEFAULT_FOOTER_EN) : opts.footerText;
+  if (footer?.trim()) text(footer.trim(), { align: "center" });
+  text(t.fiscal, { align: "center" });
 
   lines.push({ kind: "feed", lines: 3 });
   return lines;

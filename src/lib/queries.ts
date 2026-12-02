@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { api, ApiError, errorMessage } from "./api";
 import type {
+  BillLang,
   DeviceInfo,
   KitchenTicket,
   Order,
@@ -17,6 +18,7 @@ import type {
   Stats,
 } from "./types";
 import { printKey, trackPrint } from "./sync";
+import { useAskBillLanguage } from "@/components/PrintLanguage";
 
 export interface Bootstrap {
   instanceId: string;
@@ -143,9 +145,13 @@ export function useOrderActions() {
     [qc],
   );
 
+  const askLanguage = useAskBillLanguage();
+
   const browserPrint = useCallback(
-    (id: string, search: { tipo: "pedido" | "conferencia"; n?: number; taxa?: number }) =>
-      navigate({ to: "/imprimir/$id", params: { id }, search }),
+    (
+      id: string,
+      search: { tipo: "pedido" | "conferencia"; n?: number; taxa?: number; lang?: "en" },
+    ) => navigate({ to: "/imprimir/$id", params: { id }, search }),
     [navigate],
   );
 
@@ -186,16 +192,30 @@ export function useOrderActions() {
     [refresh],
   );
 
-  /** Imprime a conferência ou um pedido da cozinha (direto ou pelo navegador). */
+  /**
+   * Imprime a conferência ou um pedido da cozinha (direto ou pelo navegador).
+   * A conferência sempre pergunta o idioma (português ou inglês) antes.
+   */
   const print = useCallback(
     async (
       order: Pick<Order, "id" | "number">,
-      what: { kind: "conferencia"; serviceRate?: number } | { kind: "pedido"; ticket: number },
+      what:
+        | { kind: "conferencia"; serviceRate?: number; lang?: BillLang }
+        | { kind: "pedido"; ticket: number },
     ) => {
+      if (what.kind === "conferencia" && !what.lang) {
+        const lang = await askLanguage(`Comanda #${order.number}`);
+        if (!lang) return; // desistiu
+        what = { ...what, lang };
+      }
       const search =
         what.kind === "pedido"
           ? { tipo: "pedido" as const, n: what.ticket }
-          : { tipo: "conferencia" as const, taxa: what.serviceRate };
+          : {
+              tipo: "conferencia" as const,
+              taxa: what.serviceRate,
+              ...(what.lang === "en" ? { lang: "en" as const } : {}),
+            };
       if (!printerReady) return browserPrint(order.id, search);
       const key =
         what.kind === "pedido"
@@ -204,7 +224,7 @@ export function useOrderActions() {
       const label =
         what.kind === "pedido"
           ? `pedido ${what.ticket} da comanda #${order.number}`
-          : `conferência da comanda #${order.number}`;
+          : `conferência da comanda #${order.number}${what.lang === "en" ? " (inglês)" : ""}`;
       trackPrint(key, label);
       try {
         await api(`/api/orders/${order.id}/print`, { method: "POST", body: what });
@@ -218,7 +238,7 @@ export function useOrderActions() {
         }
       }
     },
-    [printerReady, browserPrint],
+    [printerReady, browserPrint, askLanguage],
   );
 
   return {

@@ -5,13 +5,14 @@ import { BillPreview, TicketPreview } from "@/components/Receipt";
 import { Button } from "@/components/ui/button";
 import { useOrder, useSettings } from "@/lib/queries";
 
-type Search = { tipo?: "pedido" | "conferencia"; n?: number; taxa?: number };
+type Search = { tipo?: "pedido" | "conferencia"; n?: number; taxa?: number; lang?: "en" };
 
 /**
  * Impressão pela janela do navegador — usada quando não há impressora
  * configurada no servidor (Configurações → Impressora).
  *   ?tipo=pedido&n=2         → pedido nº 2 da cozinha
  *   ?tipo=conferencia&taxa=0 → conferência (taxa opcional)
+ *   &lang=en                 → conferência em inglês
  */
 export const Route = createFileRoute("/imprimir/$id")({
   validateSearch: (s: Record<string, unknown>): Search => {
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/imprimir/$id")({
       tipo: s.tipo === "pedido" ? "pedido" : "conferencia",
       n: num(s.n),
       taxa: num(s.taxa),
+      ...(s.lang === "en" ? { lang: "en" as const } : {}),
     };
   },
   component: ImprimirPage,
@@ -30,7 +32,7 @@ export const Route = createFileRoute("/imprimir/$id")({
 
 function ImprimirPage() {
   const { id } = Route.useParams();
-  const { tipo, n, taxa } = Route.useSearch();
+  const { tipo, n, taxa, lang } = Route.useSearch();
   const { data: order, isError } = useOrder(id);
   const settings = useSettings();
   const navigate = useNavigate();
@@ -99,7 +101,7 @@ function ImprimirPage() {
             </p>
           )
         ) : (
-          <BillPreview order={order} settings={settings} serviceRate={taxa} />
+          <BillPreview order={order} settings={settings} serviceRate={taxa} lang={lang} />
         )}
       </div>
     </div>

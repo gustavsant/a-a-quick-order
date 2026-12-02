@@ -7,17 +7,26 @@ import { Auth, clientIp, isServerMachine } from "./auth";
 import { ClosedError, NotFoundError, Store, type BackupFile, type ChangeResult } from "./db";
 import { EventHub } from "./events";
 import { lanAddresses } from "./net";
+import { Diagnostics } from "./diagnostics";
+import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.1.1";
+export const VERSION = "2.2.0";
 
 export interface AppContext {
   store: Store;
   hub: EventHub;
   auth: Auth;
   printer: PrintQueue;
+  diag: Diagnostics;
   port: () => number;
+  /** endereços extras definidos pelo servidor (index.ts) */
+  net: {
+    /** também atende na porta 80: endereço sem ":3000" */
+    shortPort: boolean;
+    mdns?: MdnsResponder;
+  };
   close: () => void;
 }
 
@@ -26,13 +35,46 @@ export function createContext(dataDir: string, port: () => number): AppContext {
   const hub = new EventHub(() => store.instanceId);
   const auth = new Auth(store);
   const printer = new PrintQueue(store, hub);
+  const net: AppContext["net"] = { shortPort: false };
+  const diag = new Diagnostics(
+    () => (net.shortPort ? [port(), 80] : [port()]),
+    () => {
+      try {
+        return JSON.parse(store.getMeta("lanIpChange") ?? "null") ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+  );
+
+  // guarda o IP do computador para avisar quando ele mudar (os celulares perdem o endereço)
+  const trackIp = () => {
+    const ip = lanAddresses(os.networkInterfaces()).find((a) => a.kind !== "vpn")?.address;
+    if (!ip) return;
+    const last = store.getMeta("lanIp");
+    if (last === ip) return;
+    if (last)
+      store.setMeta(
+        "lanIpChange",
+        JSON.stringify({ from: last, to: ip, at: new Date().toISOString() }),
+      );
+    store.setMeta("lanIp", ip);
+  };
+  trackIp();
+  const ipTimer = setInterval(trackIp, 60_000);
+  ipTimer.unref?.();
+
   return {
     store,
     hub,
     auth,
     printer,
+    diag,
     port,
+    net,
     close: () => {
+      clearInterval(ipTimer);
+      net.mdns?.stop();
       hub.close();
       store.close();
     },
@@ -89,6 +131,8 @@ const printSchema = z.object({
   ticket: z.number().int().min(1).optional(),
   /** só para a conferência: taxa escolhida ao fechar (ex.: hóspede recusou os 10%) */
   serviceRate: rate.optional(),
+  /** só para a conferência: idioma */
+  lang: z.enum(["pt", "en"]).optional(),
 });
 
 const printerSchema = z.object({
@@ -108,6 +152,7 @@ const printerSchema = z.object({
 const settingsPatchSchema = z.object({
   storeName: z.string().trim().min(1).max(80).optional(),
   footerText: z.string().max(300).optional(),
+  footerTextEn: z.string().max(300).optional(),
   themeHue: z.number().min(0).max(360).optional(),
   products: z
     .array(
@@ -118,6 +163,7 @@ const settingsPatchSchema = z.object({
         custom: z.boolean().optional(),
         category: z.string().max(60).optional(),
         kitchen: z.boolean().optional(),
+        nameEn: z.string().max(120).optional(),
       }),
     )
     .max(300)
@@ -195,15 +241,34 @@ function device(req: IncomingMessage, url: URL) {
   return { id: id.slice(0, 64), name: name.slice(0, 60) };
 }
 
-export function lanUrls(port: number): string[] {
-  return lanAddresses(os.networkInterfaces()).map((a) => `http://${a.address}:${port}`);
+/** Endereços para os celulares (o primeiro vira o QR code). Sem ":porta" quando atende na 80. */
+export function lanUrls(port: number, short = false): string[] {
+  return lanNetworks(port, short).map((n) => n.url);
+}
+
+function lanNetworks(port: number, short = false) {
+  return lanAddresses(os.networkInterfaces()).map((a) => ({
+    url: short || port === 80 ? `http://${a.address}` : `http://${a.address}:${port}`,
+    name: a.name,
+    kind: a.kind,
+  }));
+}
+
+function mdnsUrl(ctx: AppContext) {
+  const m = ctx.net.mdns;
+  if (!m?.active) return undefined;
+  return ctx.net.shortPort || ctx.port() === 80
+    ? `http://${m.fqdn()}`
+    : `http://${m.fqdn()}:${ctx.port()}`;
 }
 
 function serverInfo(ctx: AppContext): ServerInfo {
   return {
     version: VERSION,
     port: ctx.port(),
-    urls: lanUrls(ctx.port()),
+    urls: lanUrls(ctx.port(), ctx.net.shortPort),
+    networks: lanNetworks(ctx.port(), ctx.net.shortPort),
+    mdnsUrl: mdnsUrl(ctx),
     hostname: os.hostname(),
     dataDir: ctx.store.dataDir,
     platform: process.platform,
@@ -256,6 +321,10 @@ export function createApiHandler(ctx: AppContext) {
     const p = url.pathname;
     const method = req.method ?? "GET";
 
+    // registro de acessos dos celulares (diagnóstico de conexão)
+    const fromServer = isServerMachine(req);
+    if (!fromServer) ctx.diag.access.record(req, clientIp(req));
+
     if (p === "/manifest.webmanifest") {
       res.writeHead(200, { "Content-Type": "application/manifest+json; charset=utf-8" });
       res.end(JSON.stringify(manifest(store.getSettings())));
@@ -269,6 +338,7 @@ export function createApiHandler(ctx: AppContext) {
       // ---- rotas públicas
       if (p === "/api/bootstrap" && method === "GET") {
         const authorized = auth.isAuthorized(req);
+        if (!authorized) ctx.diag.access.markPin(clientIp(req));
         send(res, 200, {
           instanceId: store.instanceId,
           authRequired: auth.required,
@@ -278,6 +348,18 @@ export function createApiHandler(ctx: AppContext) {
           logoVersion: store.getSettings().logoVersion,
           themeHue: store.getSettings().themeHue,
         });
+        return true;
+      }
+      // erro do navegador antes do sistema abrir (ex: navegador antigo) — vem do index.html
+      if (p === "/api/client-log" && method === "POST") {
+        const body = (await readBody(req, 4000).catch(() => ({}))) as { m?: unknown };
+        if (!fromServer && typeof body.m === "string")
+          ctx.diag.access.clientError(
+            clientIp(req),
+            body.m,
+            String(req.headers["user-agent"] ?? ""),
+          );
+        res.writeHead(204).end();
         return true;
       }
       if (p === "/api/auth" && method === "POST") {
@@ -444,7 +526,7 @@ export function createApiHandler(ctx: AppContext) {
           const job =
             body.kind === "pedido"
               ? await printer.printKitchen(order, ticketOf(order, body.ticket), dev.id)
-              : await printer.printBill(order, dev.id, body.serviceRate);
+              : await printer.printBill(order, dev.id, body.serviceRate, body.lang);
           send(res, job.status === "done" ? 200 : 502, job);
           return true;
         }
@@ -492,6 +574,32 @@ export function createApiHandler(ctx: AppContext) {
 
       if (p === "/api/server-info" && method === "GET")
         return (send(res, 200, serverInfo(ctx)), true);
+
+      // ---- diagnóstico de conexão (só no computador-servidor)
+      if (p.startsWith("/api/diagnostics")) {
+        if (!fromServer)
+          throw new HttpError(403, "O diagnóstico só abre no computador do restaurante");
+        if (p === "/api/diagnostics" && method === "GET") {
+          const report = await ctx.diag.report(url.searchParams.has("refresh"));
+          const live = new Set(hub.devices().map((d) => d.ip));
+          send(res, 200, {
+            report,
+            info: serverInfo(ctx),
+            access: ctx.diag.access.list().map((e) => ({ ...e, live: live.has(e.ip) })),
+          });
+          return true;
+        }
+        if (p === "/api/diagnostics/phone" && method === "POST") {
+          const body = parse(z.object({ ip: z.string().max(40) }), await readBody(req));
+          send(res, 200, await ctx.diag.checkPhone(body.ip));
+          return true;
+        }
+        if (p === "/api/diagnostics/firewall" && method === "POST") {
+          send(res, 200, await ctx.diag.fixFirewall());
+          return true;
+        }
+        throw new HttpError(404, "Não encontrado");
+      }
 
       if (p === "/api/printers" && method === "GET") {
         send(res, 200, { printers: await listSystemPrinters(), platform: process.platform });

@@ -7,6 +7,7 @@ import "@fontsource-variable/cormorant-garamond";
 import "./styles.css";
 import { Toaster } from "@/components/ui/sonner";
 import { Gate } from "@/components/Gate";
+import { PrintLanguageProvider } from "@/components/PrintLanguage";
 import { ApiError } from "@/lib/api";
 import { getRouter } from "./router";
 
@@ -41,7 +42,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <Gate>
-        <RouterProvider router={router} />
+        <PrintLanguageProvider>
+          <RouterProvider router={router} />
+        </PrintLanguageProvider>
       </Gate>
       <Toaster richColors position="top-center" />
     </QueryClientProvider>

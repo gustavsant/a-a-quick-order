@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import type { KitchenTicket, Order, Settings } from "@/lib/types";
+import type { BillLang, KitchenTicket, Order, Settings } from "@/lib/types";
 import { buildBill, buildKitchenTicket, columnsFor, type ReceiptLine } from "@/lib/receipt";
 
 interface LinesProps {
@@ -77,11 +77,13 @@ export function BillPreview({
   settings,
   serviceRate,
   title,
+  lang,
 }: {
   order: Order;
   settings: Settings;
   serviceRate?: number;
   title?: string;
+  lang?: BillLang;
 }) {
   const p = settings.printer;
   const columns = columnsFor(p.paperWidth);
@@ -92,6 +94,9 @@ export function BillPreview({
     showLogo: p.printLogo && settings.logoVersion > 0,
     serviceRate: serviceRate ?? settings.serviceRate,
     title,
+    lang,
+    footerTextEn: settings.footerTextEn,
+    products: settings.products,
   });
   return <ReceiptLines lines={lines} columns={columns} logoVersion={settings.logoVersion} />;
 }

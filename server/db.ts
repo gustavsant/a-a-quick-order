@@ -9,6 +9,7 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
   DEFAULT_PRINTER,
   DEFAULT_PRODUCTS,
+  DEFAULT_FOOTER_EN,
   DEFAULT_SERVICE_RATE,
   type KitchenLine,
   type KitchenTicket,
@@ -30,6 +31,7 @@ type StoredSettings = Omit<Settings, "nextOrderNumber" | "logoVersion" | "pinEna
 const DEFAULT_SETTINGS: StoredSettings = {
   storeName: "Meu Restaurante",
   footerText: "Obrigado pela preferência!",
+  footerTextEn: DEFAULT_FOOTER_EN,
   themeHue: 20,
   products: DEFAULT_PRODUCTS,
   printer: DEFAULT_PRINTER,
@@ -275,6 +277,7 @@ export class Store {
       printer: { ...DEFAULT_PRINTER, ...printer },
       products: saved.products ?? DEFAULT_SETTINGS.products,
       serviceRate: saved.serviceRate ?? DEFAULT_SERVICE_RATE,
+      footerTextEn: saved.footerTextEn ?? DEFAULT_FOOTER_EN,
     };
   }
 

@@ -9,6 +9,8 @@ export interface Product {
   category?: string; // ex: "Pratos", "Bebidas"
   /** preparado na cozinha: ao ser lançado numa comanda, sai impresso no pedido */
   kitchen?: boolean;
+  /** nome na conferência em inglês (opcional; sem ele, usa o nome normal) */
+  nameEn?: string;
 }
 
 export interface OrderItem {
@@ -93,6 +95,8 @@ export interface PrinterSettings {
 export interface Settings {
   storeName: string;
   footerText: string;
+  /** texto no fim da conferência em inglês */
+  footerTextEn: string;
   /** matiz (0-360) da cor principal do tema */
   themeHue: number;
   products: Product[];
@@ -112,6 +116,7 @@ export type SettingsPatch = Partial<
     Settings,
     | "storeName"
     | "footerText"
+    | "footerTextEn"
     | "themeHue"
     | "products"
     | "serviceRate"
@@ -155,6 +160,14 @@ export interface ServerInfo {
   version: string;
   port: number;
   urls: string[]; // endereços na rede local para abrir nos celulares
+  /** endereço fixo (nome .local), que não muda se o IP mudar */
+  mdnsUrl?: string;
+  /** mesmos endereços de `urls`, com a placa de rede de cada um */
+  networks?: {
+    url: string;
+    name: string;
+    kind: "wifi" | "ethernet" | "tethering" | "vpn" | "other";
+  }[];
   hostname: string;
   dataDir: string;
   platform: string;
@@ -195,13 +208,26 @@ export type ServerEvent =
   | { type: "settings" }
   | { type: "devices"; devices: DeviceInfo[] }
   | { type: "print"; job: PrintJob }
-  | { type: "reset" };
+  | { type: "reset" }
+  /** sinal de vida a cada 15s: se parar de chegar, o aparelho reconecta sozinho */
+  | { type: "ping" };
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   pix: "PIX",
   card: "Cartão",
   cash: "Espécie",
 };
+
+/** Idioma da conferência (a conta entregue ao hóspede). */
+export type BillLang = "pt" | "en";
+
+export const PAYMENT_LABELS_EN: Record<PaymentMethod, string> = {
+  pix: "PIX",
+  card: "Card",
+  cash: "Cash",
+};
+
+export const DEFAULT_FOOTER_EN = "Thank you for your visit!";
 
 export const DEFAULT_PRINTER: PrinterSettings = {
   type: "none",
@@ -218,15 +244,43 @@ export const DEFAULT_PRINTER: PrinterSettings = {
 };
 
 export const DEFAULT_PRODUCTS: Product[] = [
-  { id: "p1", name: "Prato feito", price: 25, category: "Pratos", kitchen: true },
-  { id: "p2", name: "Prato executivo", price: 32, category: "Pratos", kitchen: true },
-  { id: "p3", name: "Filé à parmegiana", price: 45, category: "Pratos", kitchen: true },
-  { id: "p4", name: "Batata frita", price: 18, category: "Porções", kitchen: true },
-  { id: "p5", name: "Refrigerante lata", price: 6, category: "Bebidas" },
-  { id: "p6", name: "Suco natural", price: 9, category: "Bebidas" },
-  { id: "p7", name: "Água mineral", price: 4, category: "Bebidas" },
-  { id: "p8", name: "Pudim", price: 10, category: "Sobremesas" },
-  { id: "p9", name: "Personalizado", price: 0, custom: true },
+  {
+    id: "p1",
+    name: "Prato feito",
+    nameEn: "Set meal",
+    price: 25,
+    category: "Pratos",
+    kitchen: true,
+  },
+  {
+    id: "p2",
+    name: "Prato executivo",
+    nameEn: "Executive meal",
+    price: 32,
+    category: "Pratos",
+    kitchen: true,
+  },
+  {
+    id: "p3",
+    name: "Filé à parmegiana",
+    nameEn: "Beef parmigiana",
+    price: 45,
+    category: "Pratos",
+    kitchen: true,
+  },
+  {
+    id: "p4",
+    name: "Batata frita",
+    nameEn: "French fries",
+    price: 18,
+    category: "Porções",
+    kitchen: true,
+  },
+  { id: "p5", name: "Refrigerante lata", nameEn: "Soda (can)", price: 6, category: "Bebidas" },
+  { id: "p6", name: "Suco natural", nameEn: "Fresh juice", price: 9, category: "Bebidas" },
+  { id: "p7", name: "Água mineral", nameEn: "Mineral water", price: 4, category: "Bebidas" },
+  { id: "p8", name: "Pudim", nameEn: "Brazilian flan", price: 10, category: "Sobremesas" },
+  { id: "p9", name: "Personalizado", nameEn: "Other", price: 0, custom: true },
 ];
 
 export const DEFAULT_SERVICE_RATE = 10;

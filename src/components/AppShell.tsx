@@ -9,6 +9,7 @@ import {
   Inbox,
   Printer,
 } from "lucide-react";
+import { useDiagnostics } from "@/components/settings/ConnectionDoctor";
 import { useSettings } from "@/lib/queries";
 import { useSync } from "@/lib/sync";
 import { setPageTitle } from "@/lib/theme";
@@ -73,6 +74,33 @@ export function ConnectionBadge({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** No computador do caixa: avisa quando algo impede os celulares de entrar. */
+function NetworkAlert() {
+  const path = useRouterState({ select: (r) => r.location.pathname });
+  const { data } = useDiagnostics();
+  const w = data?.report.warnings.find((x) => x.level === "error");
+  if (!w || path === "/configuracoes") return null;
+  const short =
+    w.code === "firewall"
+      ? "O Firewall do Windows está impedindo os celulares de entrar."
+      : w.code === "tethering"
+        ? "Este computador está com internet de um celular pelo USB: os outros celulares não conseguem entrar."
+        : "Este computador não está conectado à rede: os celulares não conseguem entrar.";
+  return (
+    <div className="no-print bg-[color:var(--warning)]/15 border-b border-[color:var(--warning)]/40 text-sm px-4 py-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
+      <span>{short}</span>
+      <Link
+        to="/configuracoes"
+        search={{ aba: "aparelhos" }}
+        hash="diagnostico"
+        className="font-semibold underline underline-offset-2"
+      >
+        Resolver
+      </Link>
+    </div>
+  );
+}
+
 export function AppShell({ children, title }: { children: React.ReactNode; title?: string }) {
   const settings = useSettings();
   const { status } = useSync();
@@ -132,6 +160,7 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
           </div>
         </header>
 
+        <NetworkAlert />
         {status === "offline" && (
           <div className="no-print bg-destructive text-destructive-foreground text-sm px-4 py-2 text-center">
             Sem conexão com o computador do restaurante. As alterações não serão salvas até

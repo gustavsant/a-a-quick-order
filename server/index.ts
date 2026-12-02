@@ -6,16 +6,24 @@
  *  - imprime direto na impressora térmica, sem janela de impressão
  *
  * Uso: node dist/server.mjs [--port 3000] [--data ./data] [--open]
+ *        [--porta-curta false] [--nome-fixo false]
  *  (ou variáveis de ambiente PORT e DATA_DIR)
+ *
+ * Para os celulares acharem o computador com facilidade, ele também atende:
+ *  - na porta 80, se estiver livre: http://192.168.0.15 (sem ":3000")
+ *  - pelo nome fixo http://<nome-do-restaurante>.local (mDNS), que não muda
+ *    quando o roteador troca o IP do computador
  */
 import { exec } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
+import zlib from "node:zlib";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderUnicodeCompact } from "uqr";
 import { createApiHandler, createContext, lanUrls, VERSION } from "./api";
 import { startAutoBackup } from "./backup";
+import { MdnsResponder, mdnsName } from "./mdns";
 
 // node:sqlite (o banco) só vem pronto a partir do Node 22.13
 {
@@ -82,13 +90,33 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
     }
   }
   const immutable = rel.startsWith("/assets/");
-  res.writeHead(200, {
-    "Content-Type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream",
-    "Content-Length": stat.size,
+  const ext = path.extname(file).toLowerCase();
+  const headers: http.OutgoingHttpHeaders = {
+    "Content-Type": MIME[ext] ?? "application/octet-stream",
     "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
-  });
+    Vary: "Accept-Encoding",
+  };
+  // compactado: o site abre bem mais rápido no Wi-Fi fraco dos celulares
+  const gz = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+  if (gz && stat.size > 1024) {
+    const body = gzipped(file, stat);
+    res.writeHead(200, { ...headers, "Content-Encoding": "gzip", "Content-Length": body.length });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
+  res.writeHead(200, { ...headers, "Content-Length": stat.size });
   if (req.method === "HEAD") res.end();
   else fs.createReadStream(file).pipe(res);
+}
+
+const COMPRESSIBLE = new Set([".html", ".js", ".css", ".json", ".svg", ".txt", ".ico"]);
+const gzCache = new Map<string, { mtime: number; body: Buffer }>();
+function gzipped(file: string, stat: fs.Stats): Buffer {
+  const hit = gzCache.get(file);
+  if (hit && hit.mtime === stat.mtimeMs) return hit.body;
+  const body = zlib.gzipSync(fs.readFileSync(file), { level: 6 });
+  gzCache.set(file, { mtime: stat.mtimeMs, body });
+  return body;
 }
 
 function openBrowser(url: string) {
@@ -105,7 +133,7 @@ const ctx = createContext(dataDir, () => port);
 const api = createApiHandler(ctx);
 const stopBackup = startAutoBackup(ctx.store);
 
-const server = http.createServer(async (req, res) => {
+async function onRequest(req: http.IncomingMessage, res: http.ServerResponse) {
   try {
     if (await api(req, res)) return;
     if (req.method !== "GET" && req.method !== "HEAD") {
@@ -118,7 +146,29 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500);
     res.end();
   }
-});
+}
+
+/** Celular que saiu do Wi-Fi sem avisar: o sistema percebe em segundos, não em minutos. */
+function tuneSockets(s: http.Server) {
+  s.on("connection", (socket) => socket.setKeepAlive(true, 10_000));
+  s.keepAliveTimeout = 65_000;
+  s.headersTimeout = 70_000;
+}
+
+const server = http.createServer(onRequest);
+tuneSockets(server);
+
+/** Também atende na porta 80 (endereço sem ":3000"), se ela estiver livre. */
+function listenShortPort(): Promise<boolean> {
+  if (port === 80 || arg("porta-curta") === "false" || process.env.SHORT_PORT === "0")
+    return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const alt = http.createServer(onRequest);
+    tuneSockets(alt);
+    alt.once("error", () => resolve(false));
+    alt.listen(80, host, () => resolve(true));
+  });
+}
 
 server.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code === "EADDRINUSE") {
@@ -129,13 +179,22 @@ server.on("error", (e: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
-server.listen(port, host, () => {
+server.listen(port, host, async () => {
+  ctx.net.shortPort = await listenShortPort();
+  if (arg("nome-fixo") !== "false" && process.env.MDNS !== "0") {
+    const mdns = new MdnsResponder(() => mdnsName(ctx.store.getSettings().storeName));
+    if (await mdns.start()) ctx.net.mdns = mdns;
+  }
   const settings = ctx.store.getSettings();
-  const urls = lanUrls(port);
+  const urls = lanUrls(port, ctx.net.shortPort);
   console.log(`\n  ${settings.storeName} — Quick Order v${VERSION}`);
   console.log(`  ─────────────────────────────────────────────`);
   console.log(`  Neste computador:   http://localhost:${port}`);
   for (const u of urls) console.log(`  Nos celulares:      ${u}`);
+  if (ctx.net.mdns)
+    console.log(
+      `  Endereço fixo:      http://${ctx.net.mdns.fqdn()}${ctx.net.shortPort ? "" : `:${port}`}  (iPhone)`,
+    );
   console.log(`  Dados em:           ${dataDir}`);
   if (urls[0]) {
     console.log(`\n  Aponte a câmera do celular (no mesmo Wi-Fi):\n`);
@@ -144,6 +203,14 @@ server.listen(port, host, () => {
   }
   console.log(`\n  Deixe esta janela aberta enquanto o restaurante estiver funcionando.\n`);
   if (shouldOpen) openBrowser(`http://localhost:${port}`);
+
+  // problemas que impedem os celulares de entrar (firewall, ancoragem USB...)
+  void ctx.diag.report().then((r) => {
+    for (const w of r.warnings.filter((x) => x.level === "error"))
+      console.log(
+        `  ⚠ ATENÇÃO: ${w.text}\n    (Configurações → Aparelhos → Diagnóstico de conexão)\n`,
+      );
+  });
 });
 
 function shutdown() {

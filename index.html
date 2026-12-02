@@ -15,7 +15,147 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
   </head>
   <body>
-    <div id="root"></div>
+    <!--
+      Tela de carregamento sem JavaScript do app: aparece na hora, mesmo no Wi-Fi
+      fraco. Se o app não abrir, explica o que fazer em vez de ficar em branco, e
+      avisa o computador do erro (Configurações → Aparelhos → Diagnóstico).
+    -->
+    <style>
+      #qo-boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 24px;
+        background: #f6f1ea;
+        color: #231a19;
+        font:
+          16px/1.45 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        text-align: center;
+      }
+      #qo-boot .s {
+        width: 34px;
+        height: 34px;
+        border: 3px solid #d9cbb8;
+        border-top-color: #8a2b22;
+        border-radius: 50%;
+        animation: qo-spin 0.9s linear infinite;
+      }
+      #qo-boot .m {
+        max-width: 340px;
+        display: none;
+      }
+      #qo-boot .m b {
+        display: block;
+        font-size: 18px;
+        margin-bottom: 6px;
+      }
+      #qo-boot button {
+        margin-top: 14px;
+        padding: 12px 22px;
+        border: 0;
+        border-radius: 4px;
+        background: #8a2b22;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+      }
+      @keyframes qo-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        #qo-boot {
+          background: #1a1413;
+          color: #f1e8dc;
+        }
+        #qo-boot .s {
+          border-color: #3a2e2b;
+          border-top-color: #d9a441;
+        }
+      }
+    </style>
+    <div id="root">
+      <div id="qo-boot">
+        <div class="s"></div>
+        <div class="m" id="qo-boot-msg"></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var sent = 0;
+        function report(m) {
+          if (sent++ > 4) return;
+          try {
+            var body = JSON.stringify({ m: String(m).slice(0, 300) });
+            if (navigator.sendBeacon) navigator.sendBeacon("/api/client-log", body);
+            else {
+              var x = new XMLHttpRequest();
+              x.open("POST", "/api/client-log");
+              x.send(body);
+            }
+          } catch (e) {}
+        }
+        window.__qoReport = report;
+        window.addEventListener("error", function (e) {
+          report(
+            (e.message || "erro") +
+              (e.filename ? " @ " + e.filename.split("/").pop() + ":" + e.lineno : ""),
+          );
+        });
+        window.addEventListener("unhandledrejection", function (e) {
+          var r = e.reason;
+          report("promessa: " + (r && r.message ? r.message : r));
+        });
+        function show(title, text) {
+          var el = document.getElementById("qo-boot-msg");
+          if (!el) return;
+          el.innerHTML =
+            "<b>" +
+            title +
+            "</b>" +
+            text +
+            '<br><button onclick="location.reload()">Tentar de novo</button>';
+          el.style.display = "block";
+        }
+        var ua = navigator.userAgent;
+        var ios = ua.match(/(iPhone|iPad|iPod).*? OS (\d+)_(\d+)/);
+        var chrome = ua.match(/Chrome\/(\d+)/);
+        var old =
+          (ios && (+ios[2] < 16 || (+ios[2] === 16 && +ios[3] < 4))) ||
+          (chrome && +chrome[1] < 111);
+        window.__qoOld = !!old;
+        setTimeout(function () {
+          if (!document.getElementById("qo-boot")) return; // o app abriu
+          if (old) {
+            report("navegador antigo: " + ua);
+            show(
+              "Este celular está desatualizado",
+              "Atualize o sistema do aparelho (iPhone: iOS 16.4 ou mais novo) ou o Chrome e abra de novo.",
+            );
+          } else {
+            report("não abriu em 12s");
+            show(
+              "Está demorando para abrir",
+              "Confira se o celular está no mesmo Wi-Fi do computador do caixa (desligue os dados móveis e VPN) e toque em tentar de novo.",
+            );
+          }
+        }, 12000);
+      })();
+    </script>
+    <script nomodule>
+      document.getElementById("qo-boot-msg").innerHTML =
+        "<b>Este navegador é muito antigo</b>Atualize o celular ou instale o Google Chrome.";
+      document.getElementById("qo-boot-msg").style.display = "block";
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -24,6 +24,13 @@ export function ConnectPhones() {
       : undefined;
   const list = current && !urls.includes(current) ? [current, ...urls] : urls;
   const url = list[Math.min(idx, list.length - 1)];
+  const netOf = (u: string) => info?.networks?.find((n) => n.url === u);
+  const KIND: Record<string, string> = {
+    wifi: "Wi-Fi",
+    ethernet: "Cabo",
+    tethering: "USB",
+    vpn: "VPN",
+  };
   const svg = useMemo(() => (url ? renderSVG(url, { border: 1, ecc: "M" }) : ""), [url]);
 
   if (!info) return <div className="text-sm text-muted-foreground">Carregando…</div>;
@@ -68,18 +75,33 @@ export function ConnectPhones() {
           <Copy className="h-4 w-4" />
         </Button>
       </div>
+      {info.mdnsUrl && (
+        <div className="text-sm">
+          <div className="text-xs text-muted-foreground">
+            Endereço fixo — funciona no iPhone e em computadores e não muda se o IP mudar:
+          </div>
+          <code className="mt-1 inline-block max-w-full px-2 py-1 rounded-md bg-muted text-xs font-semibold break-all">
+            {info.mdnsUrl}
+          </code>
+        </div>
+      )}
       {list.length > 1 && (
         <div className="flex flex-wrap gap-1 items-center">
           <span className="text-xs text-muted-foreground mr-1">Outras redes:</span>
-          {list.map((u, i) => (
-            <button
-              key={u}
-              onClick={() => setIdx(i)}
-              className={`text-xs px-2 py-1 rounded-md border ${i === idx ? "bg-primary text-primary-foreground" : "bg-background"}`}
-            >
-              {u.replace("http://", "")}
-            </button>
-          ))}
+          {list.map((u, i) => {
+            const n = netOf(u);
+            const kind = n && KIND[n.kind];
+            return (
+              <button
+                key={u}
+                onClick={() => setIdx(i)}
+                className={`text-xs px-2 py-1 rounded-md border ${i === idx ? "bg-primary text-primary-foreground" : "bg-background"}`}
+              >
+                {u.replace("http://", "")}
+                {kind && <span className="opacity-70"> · {kind}</span>}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

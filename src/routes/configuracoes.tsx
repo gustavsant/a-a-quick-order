@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BackupPanel } from "@/components/settings/BackupPanel";
+import { ConnectionDoctor } from "@/components/settings/ConnectionDoctor";
 import { HuePicker, LogoPicker } from "@/components/settings/BrandingPickers";
 import {
   ConnectedDevices,
@@ -21,8 +22,8 @@ import {
 import { PrinterForm } from "@/components/settings/PrinterForm";
 import { ProductsEditor } from "@/components/settings/ProductsEditor";
 import { errorMessage } from "@/lib/api";
-import { useSaveSettings, useSettings } from "@/lib/queries";
-import type { KitchenTicket, Order, Product } from "@/lib/types";
+import { useBootstrap, useSaveSettings, useSettings } from "@/lib/queries";
+import type { BillLang, KitchenTicket, Order, Product } from "@/lib/types";
 
 const TABS = [
   { value: "loja", label: "Restaurante", icon: Store },
@@ -125,6 +126,7 @@ function StoreTab() {
   const save = useSaveSettings();
   const [storeName, setStoreName] = useState(settings.storeName);
   const [footerText, setFooterText] = useState(settings.footerText);
+  const [footerTextEn, setFooterTextEn] = useState(settings.footerTextEn);
   const [nextNumber, setNextNumber] = useState<number | null>(null); // null = não mexeu
   const [rate, setRate] = useState(String(settings.serviceRate).replace(".", ","));
   const rateNum = Number(rate.replace(",", "."));
@@ -132,6 +134,7 @@ function StoreTab() {
   const dirty =
     storeName !== settings.storeName ||
     footerText !== settings.footerText ||
+    footerTextEn !== settings.footerTextEn ||
     nextNumber !== null ||
     (rateOk && rateNum !== settings.serviceRate);
 
@@ -139,10 +142,11 @@ function StoreTab() {
     if (!dirty) {
       setStoreName(settings.storeName);
       setFooterText(settings.footerText);
+      setFooterTextEn(settings.footerTextEn);
       setRate(String(settings.serviceRate).replace(".", ","));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.storeName, settings.footerText, settings.serviceRate]);
+  }, [settings.storeName, settings.footerText, settings.footerTextEn, settings.serviceRate]);
 
   async function submit() {
     if (!storeName.trim()) return toast.error("O nome do restaurante não pode ficar vazio");
@@ -155,6 +159,7 @@ function StoreTab() {
       await save({
         storeName: storeName.trim(),
         footerText,
+        footerTextEn,
         serviceRate: Math.round(rateNum * 100) / 100,
         ...(nextNumber !== null ? { nextOrderNumber: nextNumber } : {}),
       });
@@ -184,6 +189,15 @@ function StoreTab() {
               value={footerText}
               onChange={(e) => setFooterText(e.target.value)}
               placeholder="Obrigado pela preferência!"
+            />
+          </div>
+          <div>
+            <Label>Texto no fim da conferência em inglês</Label>
+            <Textarea
+              rows={2}
+              value={footerTextEn}
+              onChange={(e) => setFooterTextEn(e.target.value)}
+              placeholder="Thank you for your visit!"
             />
           </div>
           <div>
@@ -268,6 +282,7 @@ function ProductsTab() {
 function PrinterTab() {
   const settings = useSettings();
   const [show, setShow] = useState<"pedido" | "conferencia">("pedido");
+  const [lang, setLang] = useState<BillLang>("pt");
   const sample = useMemo(() => {
     const now = new Date().toISOString();
     const kitchen = settings.products.filter((p) => p.kitchen && !p.custom);
@@ -275,16 +290,24 @@ function PrinterTab() {
     const [a, b] = kitchen.length ? kitchen : settings.products;
     const c = other[0];
     const items = [
-      a && { id: "1", name: a.name, qty: 2, unitPrice: a.price || 30, kitchen: true },
+      a && {
+        id: "1",
+        productId: a.id,
+        name: a.name,
+        qty: 2,
+        unitPrice: a.price || 30,
+        kitchen: true,
+      },
       b && {
         id: "2",
+        productId: b.id,
         name: b.name,
         qty: 1,
         unitPrice: b.price || 18,
         kitchen: true,
         notes: "sem sal",
       },
-      c && { id: "3", name: c.name, qty: 2, unitPrice: c.price || 6 },
+      c && { id: "3", productId: c.id, name: c.name, qty: 2, unitPrice: c.price || 6 },
     ].filter((x): x is NonNullable<typeof x> => !!x);
     const ticket: KitchenTicket = {
       n: 1,
@@ -329,16 +352,30 @@ function PrinterTab() {
             </button>
           ))}
         </div>
+        {show === "conferencia" && (
+          <div className="flex justify-end gap-1 mb-2 text-[0.6875rem] uppercase tracking-[0.12em]">
+            {(["pt", "en"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLang(l)}
+                className={`px-2 py-1 border rounded-sm ${lang === l ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}
+              >
+                {l === "pt" ? "Português" : "English"}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="text-xs text-muted-foreground mb-3">
           {show === "pedido"
             ? "Vai para a cozinha ao lançar itens marcados como “cozinha”. Sem valores."
-            : "Para o hóspede conferir e pagar: valores, total e total com serviço."}
+            : "Para o hóspede conferir e pagar: valores, total e total com serviço. Ao imprimir, o sistema pergunta: português ou inglês."}
         </p>
         <div className="rounded-sm border bg-white p-3 overflow-x-auto">
           {show === "pedido" ? (
             <TicketPreview order={sample.order} ticket={sample.ticket} settings={settings} />
           ) : (
-            <BillPreview order={sample.order} settings={settings} />
+            <BillPreview order={sample.order} settings={settings} lang={lang} />
           )}
         </div>
       </Section>
@@ -347,6 +384,7 @@ function PrinterTab() {
 }
 
 function DevicesTab() {
+  const { data: boot } = useBootstrap();
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
       <Section
@@ -366,6 +404,21 @@ function DevicesTab() {
           <PinSettings />
         </Section>
       </div>
+      {boot?.isServer ? (
+        <div id="diagnostico" className="lg:col-span-2">
+          <Section
+            title="Diagnóstico de conexão"
+            desc="Celular não abre o sistema? Aqui aparece o motivo e como resolver."
+          >
+            <ConnectionDoctor />
+          </Section>
+        </div>
+      ) : (
+        <p className="lg:col-span-2 text-xs text-muted-foreground">
+          Algum celular não conecta? No computador do caixa, abra Configurações → Aparelhos →
+          Diagnóstico de conexão.
+        </p>
+      )}
     </div>
   );
 }

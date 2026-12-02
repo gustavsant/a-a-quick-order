@@ -72,7 +72,7 @@ export function ProductsEditor({
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-2 items-center gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-[8rem_1fr_1fr] items-center gap-2">
             <div className="flex items-center gap-1">
               <span className="text-xs text-muted-foreground">R$</span>
               <Input
@@ -92,6 +92,14 @@ export function ProductsEditor({
               list="product-categories"
               value={p.category ?? ""}
               onChange={(e) => update(p.id, { category: e.target.value || undefined })}
+            />
+            <Input
+              className="h-10 col-span-2 sm:col-span-1"
+              placeholder="Nome em inglês (opcional)"
+              aria-label={`${p.name || "Produto"} em inglês`}
+              value={p.nameEn ?? ""}
+              onChange={(e) => update(p.id, { nameEn: e.target.value || undefined })}
+              maxLength={120}
             />
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-0.5">

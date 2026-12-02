@@ -3,7 +3,13 @@
  * enfileirados e impressos um de cada vez pelo computador-servidor. O
  * resultado é avisado a todos os dispositivos (evento "print").
  */
-import type { KitchenTicket, Order, PrintJob, PrinterSettings } from "../../src/lib/types";
+import type {
+  BillLang,
+  KitchenTicket,
+  Order,
+  PrintJob,
+  PrinterSettings,
+} from "../../src/lib/types";
 import { buildBill, buildKitchenTicket, columnsFor, type ReceiptLine } from "../../src/lib/receipt";
 import { uid } from "../../src/lib/format";
 import type { Store } from "../db";
@@ -36,15 +42,22 @@ export class PrintQueue {
     return Buffer.concat(Array.from({ length: copies }, () => one));
   }
 
-  private billLines(order: Order, printer: PrinterSettings, title?: string, serviceRate?: number) {
+  private billLines(
+    order: Order,
+    printer: PrinterSettings,
+    opts: { title?: string; serviceRate?: number; lang?: BillLang } = {},
+  ) {
     const settings = this.store.getSettings();
     return buildBill(order, {
       storeName: settings.storeName,
       footerText: settings.footerText,
+      footerTextEn: settings.footerTextEn,
+      products: settings.products,
       columns: columnsFor(printer.paperWidth),
       showLogo: printer.printLogo && !!this.store.getLogoRaster(),
-      serviceRate: serviceRate ?? settings.serviceRate,
-      title,
+      serviceRate: opts.serviceRate ?? settings.serviceRate,
+      title: opts.title,
+      lang: opts.lang,
     });
   }
 
@@ -70,14 +83,19 @@ export class PrintQueue {
   }
 
   /** CONFERÊNCIA (a conta). */
-  printBill(order: Order, deviceId?: string, serviceRate?: number): Promise<PrintJob> {
+  printBill(
+    order: Order,
+    deviceId?: string,
+    serviceRate?: number,
+    lang?: BillLang,
+  ): Promise<PrintJob> {
     const printer = this.store.getSettings().printer;
     return this.enqueue(
       { kind: "conferencia", orderId: order.id, orderNumber: order.number, deviceId },
       () =>
         sendToPrinter(
           printer,
-          this.bytes(this.billLines(order, printer, undefined, serviceRate), printer, true),
+          this.bytes(this.billLines(order, printer, { serviceRate, lang }), printer, true),
         ),
     );
   }
@@ -104,7 +122,7 @@ export class PrintQueue {
       sendToPrinter(
         printer,
         this.bytes(
-          this.billLines(testOrder(), printer, "TESTE DE IMPRESSÃO"),
+          this.billLines(testOrder(), printer, { title: "TESTE DE IMPRESSÃO" }),
           { ...printer, copies: 1 },
           true,
         ),

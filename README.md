@@ -31,7 +31,8 @@ serviço na nuvem:
 3. **Alterar / cancelar** — toque num item da comanda para mudar a quantidade, a observação ou
    cancelar. Se for item da cozinha, ela recebe o acréscimo, a alteração ou o **CANCELAMENTO**.
 4. **Conferência** — quando o hóspede for pagar, imprima a conferência: valores unitários,
-   totais, subtotal, taxa de serviço e, em destaque, o **total com serviço**.
+   totais, subtotal, taxa de serviço e, em destaque, o **total com serviço**. O sistema pergunta
+   o idioma: **Português** ou **English** (para hóspedes estrangeiros).
 5. **Fechar conta** — escolha a forma de pagamento (e se cobra a taxa de serviço). A comanda vai
    para o histórico; dá para reabrir se precisar.
 
@@ -45,14 +46,21 @@ serviço na nuvem:
 A taxa de serviço (padrão 10%) é configurada em **Configurações → Restaurante**. O que vai para a
 cozinha é marcado em **Configurações → Cardápio → "Para cozinha"**.
 
+**Conferência em inglês:** toda vez que se imprime uma conferência (em qualquer tela), o sistema
+pergunta _Português_ ou _English_. Em inglês saem "BILL", "Service charge (10%)", "TOTAL INCL.
+SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configurações → Cardápio**
+(campo opcional; sem ele, sai o nome em português). A frase final em inglês fica em
+**Configurações → Restaurante**.
+
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.1.1.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.2.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
-   - Se o Windows perguntar sobre o firewall, **permita em redes privadas** — senão os celulares
-     não conseguem conectar.
+   - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em
+     **Permitir**. Se clicou em "Cancelar" sem querer, use o botão **Liberar no firewall** em
+     Configurações → Aparelhos → Diagnóstico de conexão.
 4. O navegador abre sozinho em `http://localhost:3000` com o **assistente de configuração**:
    nome do restaurante, logo, cor e cardápio.
 
@@ -83,8 +91,41 @@ Dicas:
   abram o sistema. O celular pede o PIN só uma vez; o PC-servidor nunca pede.
 - Dê um nome a cada aparelho ("Celular do caixa") — ele aparece nas comandas e na lista de
   aparelhos conectados.
-- Configure no roteador um **IP fixo** (reserva de DHCP) para o computador, assim o endereço
-  salvo nos celulares não muda.
+- O endereço não tem mais o `:3000` quando a porta 80 do computador está livre:
+  `http://192.168.0.15`.
+- **Endereço fixo:** o sistema também responde por um nome, como
+  `http://pousada-vale-azul.local` (aparece em Configurações → Aparelhos). Ele continua valendo
+  mesmo se o roteador trocar o IP do computador — bom para salvar na tela de início do iPhone.
+  (Em Android antigo pode não funcionar; aí use o endereço com números.)
+- Ou configure no roteador um **IP fixo** (reserva de DHCP) para o computador.
+
+### Celular não conecta?
+
+Abra **Configurações → Aparelhos → Diagnóstico de conexão** no computador do caixa. Ele mostra:
+
+- **A rede do computador** — e avisa se ele está recebendo internet de um celular pelo cabo USB
+  (ancoragem). Nessa ligação os outros celulares **não** conseguem chegar no computador.
+- **Firewall do Windows** — se estiver bloqueando, o botão **Liberar no firewall** resolve (o
+  Windows pede permissão de administrador uma vez).
+- **Quem tentou entrar** — todo celular que chega no computador aparece aqui na hora, com o
+  modelo e até onde foi (abriu a página, iniciou, está ao vivo, parou no PIN, deu erro, navegador
+  antigo). **Se o celular não aparece na lista, o problema é a rede**: outro Wi-Fi (ex: rede de
+  visitantes), dados móveis ou VPN ligados, ou roteador que isola os aparelhos.
+- **Testar um celular** — digite o IP do celular (iPhone: Ajustes → Wi-Fi → (i); Android:
+  Configurações → Wi-Fi → a rede) e o sistema diz se ele está na mesma rede e se o computador o
+  encontra.
+- **Plano B** — quando o roteador não deixa os aparelhos se verem: usar a rede principal,
+  desligar o "isolamento de AP", ou ligar o **Hotspot móvel do Windows** e conectar os celulares
+  nele.
+
+Também ajuda:
+
+- Celular muito desatualizado não abre o sistema (precisa de **iOS 16.4+** ou Chrome 111+): ele
+  mostra a mensagem "Este celular está desatualizado".
+- Várias abas do sistema abertas no mesmo celular não travam mais: só uma conversa com o servidor
+  e repassa para as outras.
+- Se a conexão de um celular "morrer" sem avisar (Wi-Fi trocou, tela apagou), ele percebe e
+  reconecta sozinho.
 
 ## Impressora térmica
 
