@@ -23,15 +23,30 @@ function Splash({ children }: { children?: React.ReactNode }) {
 }
 
 function ServerUnreachable() {
+  const host = typeof location !== "undefined" ? location.host : "";
   return (
     <Splash>
       <WifiOff className="h-10 w-10 mx-auto text-destructive mb-3" />
       <h1 className="font-display text-3xl">Sem conexão com o restaurante</h1>
       <p className="text-sm text-muted-foreground mt-2">
-        Confira se o computador do restaurante está ligado com o sistema aberto e se este aparelho
-        está no mesmo Wi-Fi.
+        Este aparelho não está conseguindo falar com o computador do restaurante
+        {host ? (
+          <>
+            {" "}
+            (<strong className="text-foreground whitespace-nowrap">{host}</strong>)
+          </>
+        ) : null}
+        .
       </p>
-      <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground mt-4">
+      <ul className="text-left text-sm mt-4 space-y-2 border-t border-border pt-4">
+        <li>• O computador está ligado, com a janela do sistema aberta?</li>
+        <li>• Este celular está no mesmo Wi-Fi do computador (não na rede de visitantes)?</li>
+        <li>
+          • Desligue os <strong>dados móveis (4G)</strong> e a VPN e tente de novo — o celular pode
+          estar usando o 4G em vez do Wi-Fi.
+        </li>
+      </ul>
+      <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground mt-5">
         <Loader2 className="h-3.5 w-3.5 animate-spin" /> Tentando reconectar…
       </div>
     </Splash>
@@ -122,7 +137,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
     if (b) applyTheme(b.themeHue);
   }, [b?.themeHue]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!b) return boot.failureCount > 1 ? <ServerUnreachable /> : <Splash />;
+  if (!b) return boot.failureCount > 0 ? <ServerUnreachable /> : <Splash />;
   if (!b.authorized) return <PinScreen storeName={b.storeName} logoVersion={b.logoVersion} />;
   return (
     <SyncProvider>

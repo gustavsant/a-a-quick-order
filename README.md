@@ -48,7 +48,7 @@ cozinha é marcado em **Configurações → Cardápio → "Para cozinha"**.
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.1.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.1.1.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, **permita em redes privadas** — senão os celulares

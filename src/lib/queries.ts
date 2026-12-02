@@ -39,7 +39,8 @@ export interface OrderFilter {
 export function useBootstrap() {
   return useQuery({
     queryKey: ["bootstrap"],
-    queryFn: () => api<Bootstrap>("/api/bootstrap"),
+    // sem resposta em 8 s, mostra o aviso de conexão em vez de girar para sempre
+    queryFn: () => api<Bootstrap>("/api/bootstrap", { timeout: 8000 }),
     staleTime: Infinity,
     retry: true,
     retryDelay: 2000,
@@ -55,7 +56,7 @@ export function useSettings(): Settings {
 export function useSettingsQuery() {
   return useQuery({
     queryKey: ["settings"],
-    queryFn: () => api<Settings>("/api/settings"),
+    queryFn: () => api<Settings>("/api/settings", { timeout: 15000 }),
     staleTime: Infinity,
   });
 }

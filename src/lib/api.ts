@@ -12,11 +12,14 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; /** desiste depois de X ms */ timeout?: number } = {},
 ): Promise<T> {
   let res: Response;
+  const ctrl = init.timeout ? new AbortController() : undefined;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), init.timeout) : undefined;
   try {
     res = await fetch(path, {
+      signal: ctrl?.signal,
       method: init.method ?? "GET",
       credentials: "same-origin",
       headers: {
@@ -28,6 +31,8 @@ export async function api<T>(
     });
   } catch {
     throw new ApiError(0, "Sem conexão com o servidor do restaurante");
+  } finally {
+    clearTimeout(timer);
   }
   const text = await res.text();
   let data: unknown;

@@ -6,10 +6,11 @@ import { localDateKey } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
 import { ClosedError, NotFoundError, Store, type BackupFile, type ChangeResult } from "./db";
 import { EventHub } from "./events";
+import { lanAddresses } from "./net";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.1.0";
+export const VERSION = "2.1.1";
 
 export interface AppContext {
   store: Store;
@@ -195,16 +196,7 @@ function device(req: IncomingMessage, url: URL) {
 }
 
 export function lanUrls(port: number): string[] {
-  const urls: string[] = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.family !== "IPv4" || a.internal) continue;
-      // ignora adaptadores virtuais comuns (Docker, VirtualBox, WSL...)
-      if (/docker|veth|vbox|virtualbox|vmware|vEthernet|wsl|br-/i.test(name)) continue;
-      urls.push(`http://${a.address}:${port}`);
-    }
-  }
-  return urls;
+  return lanAddresses(os.networkInterfaces()).map((a) => `http://${a.address}:${port}`);
 }
 
 function serverInfo(ctx: AppContext): ServerInfo {
