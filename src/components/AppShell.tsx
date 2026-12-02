@@ -5,7 +5,7 @@ import {
   Plus,
   History,
   Settings as SettingsIcon,
-  Sparkles,
+  UtensilsCrossed,
   Inbox,
   Printer,
 } from "lucide-react";
@@ -23,11 +23,11 @@ const items = [
 
 export function StoreMark({ size = "md" }: { size?: "sm" | "md" }) {
   const settings = useSettings();
-  const box = size === "sm" ? "h-9 w-9 rounded-lg" : "h-10 w-10 rounded-xl";
+  const box = size === "sm" ? "h-9 w-9 rounded-sm" : "h-11 w-11 rounded-sm";
   if (settings.logoVersion) {
     return (
       <div
-        className={`${box} bg-white flex items-center justify-center overflow-hidden shrink-0 shadow-[var(--shadow-glow)]`}
+        className={`${box} bg-white flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-[color:var(--gold)]/60`}
       >
         <img
           src={`/api/logo?v=${settings.logoVersion}`}
@@ -39,9 +39,12 @@ export function StoreMark({ size = "md" }: { size?: "sm" | "md" }) {
   }
   return (
     <div
-      className={`${box} bg-gradient-to-br from-[var(--primary-glow)] to-[var(--primary)] flex items-center justify-center shadow-[var(--shadow-glow)] shrink-0`}
+      className={`${box} border border-[color:var(--gold)]/70 flex items-center justify-center shrink-0`}
     >
-      <Sparkles className={size === "sm" ? "h-4 w-4 text-white" : "h-5 w-5 text-white"} />
+      <UtensilsCrossed
+        className={size === "sm" ? "h-4 w-4" : "h-5 w-5"}
+        style={{ color: "var(--gold)" }}
+      />
     </div>
   );
 }
@@ -50,10 +53,10 @@ export function ConnectionBadge({ compact = false }: { compact?: boolean }) {
   const { status, devices } = useSync();
   const color =
     status === "online"
-      ? "bg-emerald-400"
+      ? "bg-[oklch(0.72_0.1_155)]"
       : status === "connecting"
-        ? "bg-amber-400 animate-pulse"
-        : "bg-red-500";
+        ? "bg-[color:var(--warning)] animate-pulse"
+        : "bg-[oklch(0.62_0.17_25)]";
   const text =
     status === "online"
       ? `Ao vivo · ${devices.length} ${devices.length === 1 ? "aparelho" : "aparelhos"}`
@@ -62,9 +65,9 @@ export function ConnectionBadge({ compact = false }: { compact?: boolean }) {
         : "Sem conexão com o servidor";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 ${compact ? "text-[10px] uppercase tracking-wide" : "text-xs"} text-sidebar-foreground/70`}
+      className={`inline-flex items-center gap-1.5 ${compact ? "text-[10px] uppercase tracking-[0.12em]" : "text-[11px] tracking-[0.04em]"} text-sidebar-foreground/60`}
     >
-      <span className={`h-2 w-2 rounded-full ${color}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
       {text}
     </span>
   );
@@ -81,19 +84,19 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
   return (
     <div className="min-h-screen flex w-full">
       {/* Sidebar — desktop */}
-      <aside className="no-print hidden lg:flex w-64 shrink-0 bg-sidebar text-sidebar-foreground flex-col border-r border-sidebar-border sticky top-0 h-screen">
-        <div className="px-6 py-6 border-b border-sidebar-border">
-          <div className="flex items-center gap-3">
+      <aside className="no-print hidden lg:flex w-68 shrink-0 bg-sidebar text-sidebar-foreground flex-col border-r border-sidebar-border sticky top-0 h-screen">
+        <div className="px-6 pt-8 pb-7 border-b border-sidebar-border">
+          <div className="flex items-center gap-3.5">
             <StoreMark />
             <div className="min-w-0">
-              <div className="font-display font-bold text-lg leading-tight truncate">
+              <div className="font-display text-[1.375rem] leading-tight truncate">
                 {settings.storeName}
               </div>
               <ConnectionBadge />
             </div>
           </div>
         </div>
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 py-5 space-y-0.5">
           {items.map((it) => {
             const active = path === it.to;
             const Icon = it.icon;
@@ -101,19 +104,19 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
               <Link
                 key={it.to}
                 to={it.to}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
+                className={`flex items-center gap-3.5 pl-6 pr-4 py-3 border-l-2 text-[0.75rem] font-medium uppercase tracking-[0.14em] transition-colors ${
                   active
-                    ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-[var(--shadow-glow)]"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    ? "border-[color:var(--gold)] bg-sidebar-accent text-sidebar-primary"
+                    : "border-transparent text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-[18px] w-[18px]" />
                 {it.long}
               </Link>
             );
           })}
         </nav>
-        <div className="p-4 text-xs text-sidebar-foreground/50 border-t border-sidebar-border flex items-center gap-2">
+        <div className="px-6 py-4 text-[11px] tracking-[0.04em] text-sidebar-foreground/45 border-t border-sidebar-border flex items-center gap-2">
           <Printer className="h-3.5 w-3.5" />
           {printerOn ? "Impressão direta ativa" : "Impressão pelo navegador"}
         </div>
@@ -121,19 +124,18 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
 
       <main className="flex-1 min-w-0 overflow-x-hidden flex flex-col">
         {/* Topo — celular */}
-        <header className="no-print lg:hidden sticky top-0 z-40 bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 py-3 flex items-center gap-3 shadow-[var(--shadow-md)]">
+        <header className="no-print lg:hidden sticky top-0 z-40 bg-sidebar text-sidebar-foreground border-b border-sidebar-border px-4 py-3 flex items-center gap-3">
           <StoreMark size="sm" />
           <div className="min-w-0">
-            <div className="font-display font-bold text-base truncate leading-tight">
-              {settings.storeName}
-            </div>
+            <div className="font-display text-lg truncate leading-tight">{settings.storeName}</div>
             <ConnectionBadge compact />
           </div>
         </header>
 
         {status === "offline" && (
           <div className="no-print bg-destructive text-destructive-foreground text-sm px-4 py-2 text-center">
-            Sem conexão com o computador da loja. As alterações não serão salvas até reconectar.
+            Sem conexão com o computador do restaurante. As alterações não serão salvas até
+            reconectar.
           </div>
         )}
 
@@ -148,15 +150,14 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
               <Link
                 key={it.to}
                 to={it.to}
-                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition ${
-                  active ? "text-white" : "text-sidebar-foreground/60"
+                className={`relative h-[63px] flex flex-col items-center justify-center gap-1 pt-0.5 text-[10px] font-medium uppercase tracking-[0.05em] transition ${
+                  active ? "text-sidebar-primary" : "text-sidebar-foreground/55"
                 }`}
               >
-                <div
-                  className={`h-9 w-10 rounded-xl flex items-center justify-center transition ${active ? "bg-gradient-to-br from-[var(--primary-glow)] to-[var(--primary)] shadow-[var(--shadow-glow)]" : ""}`}
-                >
-                  <Icon className="h-4.5 w-4.5" />
-                </div>
+                <span
+                  className={`absolute top-0 inset-x-4 h-0.5 transition ${active ? "bg-[color:var(--gold)]" : "bg-transparent"}`}
+                />
+                <Icon className="h-5 w-5" />
                 {it.label}
               </Link>
             );

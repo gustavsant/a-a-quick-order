@@ -60,16 +60,13 @@ function Abertas() {
       <div className="p-4 lg:p-8 max-w-5xl mx-auto pb-24 lg:pb-8">
         <header className="mb-4 lg:mb-6 flex items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl lg:text-4xl font-display font-bold">Comandas Abertas</h1>
+            <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Comandas Abertas</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               {open.length} pendente(s) ·{" "}
               <span className="text-primary font-semibold">{formatBRL(totalAberto)}</span>
             </p>
           </div>
-          <Button
-            asChild
-            className="bg-gradient-to-r from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground"
-          >
+          <Button asChild>
             <Link to="/">+ Nova</Link>
           </Button>
         </header>
@@ -78,9 +75,7 @@ function Abertas() {
           <Card className="border-dashed">
             <CardContent className="p-10 text-center">
               <Inbox className="h-10 w-10 mx-auto text-muted-foreground mb-2" />
-              <p className="text-muted-foreground text-sm">
-                Nenhuma comanda aberta. Tudo em dia! 🎉
-              </p>
+              <p className="text-muted-foreground text-sm">Nenhuma comanda aberta. Tudo em dia.</p>
               <Button asChild className="mt-4" variant="outline">
                 <Link to="/">Criar nova comanda</Link>
               </Button>
@@ -98,11 +93,12 @@ function Abertas() {
                     onClick={() => setDetailsId(o.id)}
                     className="w-full flex items-center gap-3 text-left"
                   >
-                    <div className="h-12 w-12 lg:h-14 lg:w-14 rounded-2xl bg-gradient-to-br from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground flex items-center justify-center font-display font-bold text-xs lg:text-sm shadow-[var(--shadow-glow)] shrink-0">
-                      #{o.number}
+                    <div className="h-12 min-w-12 lg:h-14 lg:min-w-14 px-1.5 rounded-sm border border-primary/25 bg-secondary/60 text-primary flex items-center justify-center font-display text-lg lg:text-xl tabular-nums shrink-0">
+                      <span className="text-[0.7em] opacity-60 mr-px">#</span>
+                      {o.number}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold truncate">{o.customerName || "Sem nome"}</div>
+                      <div className="font-medium truncate">{o.customerName || "Sem nome"}</div>
                       <div className="text-[11px] lg:text-xs text-muted-foreground truncate">
                         {new Date(o.createdAt).toLocaleString("pt-BR", {
                           day: "2-digit",
@@ -120,12 +116,12 @@ function Abertas() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-display font-bold text-lg lg:text-xl text-primary whitespace-nowrap">
+                      <div className="font-display text-xl lg:text-2xl text-primary whitespace-nowrap tabular-nums">
                         {formatBRL(o.total)}
                       </div>
                       <Badge
                         variant="outline"
-                        className="mt-0.5 text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/20"
+                        className="mt-0.5 text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/15"
                       >
                         <Clock className="h-3 w-3 mr-1" /> Pendente
                       </Badge>

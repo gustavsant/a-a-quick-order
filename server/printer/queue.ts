@@ -86,8 +86,8 @@ export function testOrder(): Order {
     number: 0,
     customerName: "Cliente Teste",
     items: [
-      { id: "1", name: "Açaí 500ml com granola", qty: 2, unitPrice: 17 },
-      { id: "2", name: "Água de coco", qty: 1, unitPrice: 6.5, notes: "bem gelada" },
+      { id: "1", name: "Prato executivo", qty: 2, unitPrice: 17 },
+      { id: "2", name: "Suco de laranja", qty: 1, unitPrice: 6.5, notes: "sem gelo" },
     ],
     notes: "Acentuação: ç ã õ á é í ó ú â ê ô à Ç Ã É",
     total: 40.5,

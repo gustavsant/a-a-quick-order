@@ -45,7 +45,7 @@ export function useBootstrap() {
   });
 }
 
-/** Configurações da loja. Só é usado depois que o app já carregou (ver Gate). */
+/** Configurações do restaurante. Só é usado depois que o app já carregou (ver Gate). */
 export function useSettings(): Settings {
   const { data } = useSettingsQuery();
   return data as Settings;

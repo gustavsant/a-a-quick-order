@@ -129,18 +129,18 @@ export function HuePicker() {
             title={p.name}
           >
             <span
-              className="h-9 w-9 rounded-full flex items-center justify-center ring-offset-2 ring-offset-background transition"
+              className="h-10 w-10 rounded-sm flex items-center justify-center transition"
               style={{
-                background: `linear-gradient(135deg, oklch(0.42 0.18 ${p.hue}), oklch(0.62 0.22 ${p.hue + 5}))`,
+                background: `oklch(0.37 0.085 ${p.hue})`,
                 boxShadow:
                   Math.round(hue) === p.hue
-                    ? `0 0 0 2px var(--background), 0 0 0 4px oklch(0.42 0.18 ${p.hue})`
+                    ? `0 0 0 2px var(--background), 0 0 0 3px var(--gold)`
                     : undefined,
               }}
             >
               {Math.round(hue) === p.hue && <Check className="h-4 w-4 text-white" />}
             </span>
-            <span className="text-[10px] text-muted-foreground">{p.name}</span>
+            <span className="text-[10px] tracking-[0.04em] text-muted-foreground">{p.name}</span>
           </button>
         ))}
       </div>
@@ -157,10 +157,10 @@ export function HuePicker() {
         }}
         onPointerUp={() => commit(hue)}
         onKeyUp={() => commit(hue)}
-        className="w-full h-3 rounded-full appearance-none cursor-pointer"
+        className="w-full h-2 rounded-sm appearance-none cursor-pointer"
         style={{
           background:
-            "linear-gradient(90deg, oklch(0.55 0.2 0), oklch(0.55 0.2 60), oklch(0.55 0.2 120), oklch(0.55 0.2 180), oklch(0.55 0.2 240), oklch(0.55 0.2 300), oklch(0.55 0.2 360))",
+            "linear-gradient(90deg, oklch(0.45 0.09 0), oklch(0.45 0.09 60), oklch(0.45 0.09 120), oklch(0.45 0.09 180), oklch(0.45 0.09 240), oklch(0.45 0.09 300), oklch(0.45 0.09 360))",
         }}
       />
     </div>

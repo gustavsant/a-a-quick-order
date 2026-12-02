@@ -3,10 +3,10 @@ export type OrderStatus = "pending" | "paid" | "cancelled";
 
 export interface Product {
   id: string;
-  name: string; // ex: "Açaí 500ml"
+  name: string; // ex: "Prato feito"
   price: number; // 0 + custom = preço definido na hora
   custom?: boolean;
-  category?: string; // ex: "Açaí", "Bebidas"
+  category?: string; // ex: "Pratos", "Bebidas"
 }
 
 export interface OrderItem {
@@ -163,9 +163,13 @@ export const DEFAULT_PRINTER: PrinterSettings = {
 };
 
 export const DEFAULT_PRODUCTS: Product[] = [
-  { id: "p1", name: "Açaí 300ml", price: 12, category: "Açaí" },
-  { id: "p2", name: "Açaí 500ml", price: 17, category: "Açaí" },
-  { id: "p3", name: "Açaí 700ml", price: 22, category: "Açaí" },
-  { id: "p4", name: "Açaí 1L", price: 30, category: "Açaí" },
-  { id: "p5", name: "Personalizado", price: 0, custom: true },
+  { id: "p1", name: "Prato feito", price: 25, category: "Pratos" },
+  { id: "p2", name: "Prato executivo", price: 32, category: "Pratos" },
+  { id: "p3", name: "Marmitex", price: 22, category: "Pratos" },
+  { id: "p4", name: "Filé à parmegiana", price: 45, category: "Pratos" },
+  { id: "p5", name: "Refrigerante lata", price: 6, category: "Bebidas" },
+  { id: "p6", name: "Suco natural", price: 9, category: "Bebidas" },
+  { id: "p7", name: "Água mineral", price: 4, category: "Bebidas" },
+  { id: "p8", name: "Pudim", price: 10, category: "Sobremesas" },
+  { id: "p9", name: "Personalizado", price: 0, custom: true },
 ];

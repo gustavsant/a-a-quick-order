@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import "@fontsource-variable/inter";
-import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/cormorant-garamond";
 import "./styles.css";
 import { Toaster } from "@/components/ui/sonner";
 import { Gate } from "@/components/Gate";

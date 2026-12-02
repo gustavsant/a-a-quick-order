@@ -2,7 +2,7 @@
  * Gera um pacote pronto para instalar em outro computador:
  *   release/QuickOrder-v<versão>.zip
  * com o sistema já compilado (dist/), os scripts de início e o README.
- * No computador da loja basta ter o Node.js — não precisa de npm install nem de internet.
+ * No computador do restaurante basta ter o Node.js — não precisa de npm install nem de internet.
  *
  * Uso: npm run package
  */
@@ -122,4 +122,6 @@ fs.writeFileSync(out, Buffer.concat([...chunks, cdBuf, end]));
 console.log(
   `\n  Pacote gerado: ${path.relative(root, out)} (${(fs.statSync(out).size / 1024).toFixed(0)} KB)`,
 );
-console.log("  Copie para o computador da loja, extraia e dê dois cliques em iniciar.bat.\n");
+console.log(
+  "  Copie para o computador do restaurante, extraia e dê dois cliques em iniciar.bat.\n",
+);

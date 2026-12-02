@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Inicia o servidor da loja (Linux/macOS). Na primeira vez instala e compila.
+# Inicia o servidor do restaurante (Linux/macOS). Na primeira vez instala e compila.
 set -e
 cd "$(dirname "$0")"
 

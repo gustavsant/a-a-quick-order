@@ -5,7 +5,7 @@ import {
   Check,
   Loader2,
   Smartphone,
-  Sparkles,
+  ChefHat,
   Store,
   UtensilsCrossed,
 } from "lucide-react";
@@ -23,19 +23,19 @@ import { ConnectPhones, PinSettings } from "./settings/DevicesPanel";
 import { ProductsEditor } from "./settings/ProductsEditor";
 
 const STEPS = [
-  { title: "Sua loja", icon: Store },
-  { title: "Produtos", icon: UtensilsCrossed },
+  { title: "Seu restaurante", icon: Store },
+  { title: "Cardápio", icon: UtensilsCrossed },
   { title: "Celulares", icon: Smartphone },
 ] as const;
 
-/** Primeira execução de uma instalação nova: deixa a loja com a sua cara. */
+/** Primeira execução de uma instalação nova: deixa o restaurante com a sua cara. */
 export function SetupWizard() {
   const settings = useSettings();
   const save = useSaveSettings();
   const { data: boot } = useBootstrap();
   const [step, setStep] = useState(0);
   const [storeName, setStoreName] = useState(
-    settings.storeName === "Minha Loja" ? "" : settings.storeName,
+    ["Minha Loja", "Meu Restaurante"].includes(settings.storeName) ? "" : settings.storeName,
   );
   const [footerText, setFooterText] = useState(settings.footerText);
   const [firstNumber, setFirstNumber] = useState(settings.nextOrderNumber);
@@ -47,7 +47,7 @@ export function SetupWizard() {
     try {
       if (step === 0) {
         if (!storeName.trim()) {
-          toast.error("Dê um nome para a loja");
+          toast.error("Dê um nome para o restaurante");
           return;
         }
         await save({ storeName: storeName.trim(), footerText, nextOrderNumber: firstNumber });
@@ -60,7 +60,7 @@ export function SetupWizard() {
         await save({ products: clean.map((p) => ({ ...p, name: p.name.trim() })) });
       } else {
         await save({ setupDone: true });
-        toast.success("Tudo pronto! Boas vendas 🎉");
+        toast.success("Tudo pronto. Bom serviço!");
         return;
       }
       setStep((s) => s + 1);
@@ -75,12 +75,12 @@ export function SetupWizard() {
     <div className="min-h-screen p-4 lg:p-10" style={{ background: "var(--gradient-hero)" }}>
       <div className="max-w-2xl mx-auto">
         <div className="text-white mb-6 flex items-center gap-3">
-          <div className="h-11 w-11 rounded-2xl bg-white/15 flex items-center justify-center">
-            <Sparkles className="h-6 w-6" />
+          <div className="h-12 w-12 rounded-sm border border-[color:var(--gold)]/70 flex items-center justify-center shrink-0">
+            <ChefHat className="h-6 w-6" style={{ color: "var(--gold)" }} />
           </div>
           <div>
-            <h1 className="font-display font-bold text-2xl lg:text-3xl leading-tight">
-              Vamos configurar sua loja
+            <h1 className="font-display text-3xl lg:text-[2.5rem] leading-tight">
+              Vamos configurar seu restaurante
             </h1>
             <p className="text-white/75 text-sm">
               Leva um minuto. Tudo pode ser mudado depois em Configurações.
@@ -94,12 +94,12 @@ export function SetupWizard() {
             return (
               <li
                 key={s.title}
-                className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold flex items-center gap-2 ${
+                className={`flex-1 border-b-2 px-1 py-2 text-[0.6875rem] font-medium uppercase tracking-[0.12em] flex items-center gap-2 ${
                   i === step
-                    ? "bg-white text-primary"
+                    ? "border-[color:var(--gold)] text-[color:var(--gold)]"
                     : i < step
-                      ? "bg-white/30 text-white"
-                      : "bg-white/10 text-white/70"
+                      ? "border-white/40 text-white/85"
+                      : "border-white/15 text-white/50"
                 }`}
               >
                 {i < step ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
@@ -109,16 +109,16 @@ export function SetupWizard() {
           })}
         </ol>
 
-        <div className="rounded-3xl bg-card text-card-foreground p-5 lg:p-7 shadow-[var(--shadow-lg)] space-y-5">
+        <div className="rounded-sm bg-card text-card-foreground p-5 lg:p-8 shadow-[var(--shadow-lg)] space-y-5">
           {step === 0 && (
             <>
               <div>
-                <Label htmlFor="store">Nome da loja</Label>
+                <Label htmlFor="store">Nome do restaurante</Label>
                 <Input
                   id="store"
                   autoFocus
                   className="h-12 text-lg mt-1"
-                  placeholder="Ex: Açaí do Porto"
+                  placeholder="Ex: Restaurante da Praça"
                   value={storeName}
                   onChange={(e) => setStoreName(e.target.value)}
                 />
@@ -170,10 +170,10 @@ export function SetupWizard() {
           {step === 1 && (
             <>
               <div>
-                <h2 className="font-display font-bold text-lg">O que você vende?</h2>
+                <h2 className="font-display text-2xl">O que você serve?</h2>
                 <p className="text-sm text-muted-foreground">
-                  Esses produtos viram botões rápidos na tela de nova comanda. Use "preço livre"
-                  para itens montados na hora.
+                  Os itens do cardápio viram botões rápidos na tela de nova comanda. Use "preço
+                  livre" para itens montados na hora.
                 </p>
               </div>
               <ProductsEditor value={products} onChange={setProducts} />
@@ -183,10 +183,10 @@ export function SetupWizard() {
           {step === 2 && (
             <>
               <div>
-                <h2 className="font-display font-bold text-lg">Fazer pedidos pelo celular</h2>
+                <h2 className="font-display text-2xl">Fazer pedidos pelo celular</h2>
                 <p className="text-sm text-muted-foreground">
-                  Este computador é o servidor da loja. Os celulares conectados no mesmo Wi-Fi viram
-                  "garçons": tudo que é feito neles aparece aqui na hora — e vice-versa.
+                  Este computador é o servidor do restaurante. Os celulares conectados no mesmo
+                  Wi-Fi viram "garçons": tudo que é feito neles aparece aqui na hora — e vice-versa.
                 </p>
               </div>
               <ConnectPhones />

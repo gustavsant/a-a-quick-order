@@ -54,10 +54,7 @@ function ImprimirPage() {
         >
           <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
         </Button>
-        <Button
-          onClick={() => window.print()}
-          className="bg-gradient-to-r from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground"
-        >
+        <Button onClick={() => window.print()}>
           <Printer className="h-4 w-4 mr-1" /> Imprimir novamente
         </Button>
       </div>

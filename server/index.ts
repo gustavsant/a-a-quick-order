@@ -1,5 +1,5 @@
 /**
- * Servidor local do Quick Order. Roda no computador da loja e:
+ * Servidor local do Quick Order. Roda no computador do restaurante e:
  *  - serve o site para o próprio PC e para os celulares da mesma rede Wi-Fi
  *  - guarda os dados num banco SQLite local (pasta data/)
  *  - avisa todos os dispositivos em tempo real quando algo muda
@@ -142,7 +142,7 @@ server.listen(port, host, () => {
     const qr = renderUnicodeCompact(urls[0], { border: 1 });
     console.log(qr.replace(/^/gm, "  "));
   }
-  console.log(`\n  Deixe esta janela aberta enquanto a loja estiver funcionando.\n`);
+  console.log(`\n  Deixe esta janela aberta enquanto o restaurante estiver funcionando.\n`);
   if (shouldOpen) openBrowser(`http://localhost:${port}`);
 });
 

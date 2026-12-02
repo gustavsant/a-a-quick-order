@@ -27,7 +27,7 @@ export async function api<T>(
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {
-    throw new ApiError(0, "Sem conexão com o servidor da loja");
+    throw new ApiError(0, "Sem conexão com o servidor do restaurante");
   }
   const text = await res.text();
   let data: unknown;

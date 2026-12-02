@@ -59,7 +59,7 @@ function Historico() {
     <AppShell title="Histórico">
       <div className="p-4 lg:p-8 max-w-7xl mx-auto">
         <header className="mb-4 lg:mb-6">
-          <h1 className="text-2xl lg:text-4xl font-display font-bold">Histórico</h1>
+          <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Histórico</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {data?.total ?? 0} comanda(s) · {formatBRL(data?.sum ?? 0)}
           </p>
@@ -134,11 +134,12 @@ function Historico() {
             >
               <CardContent className="p-3 lg:p-4">
                 <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 lg:h-14 lg:w-14 rounded-2xl bg-gradient-to-br from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground flex items-center justify-center font-display font-bold text-xs lg:text-sm shadow-[var(--shadow-glow)] shrink-0">
-                    #{o.number}
+                  <div className="h-12 min-w-12 lg:h-14 lg:min-w-14 px-1.5 rounded-sm border border-primary/25 bg-secondary/60 text-primary flex items-center justify-center font-display text-lg lg:text-xl tabular-nums shrink-0">
+                    <span className="text-[0.7em] opacity-60 mr-px">#</span>
+                    {o.number}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold truncate">{o.customerName || "Sem nome"}</div>
+                    <div className="font-medium truncate">{o.customerName || "Sem nome"}</div>
                     <div className="text-[11px] lg:text-xs text-muted-foreground truncate">
                       {new Date(o.createdAt).toLocaleString("pt-BR", {
                         day: "2-digit",
@@ -149,7 +150,7 @@ function Historico() {
                       · {o.items.length} item(ns){o.createdBy ? ` · ${o.createdBy}` : ""}
                     </div>
                   </div>
-                  <div className="font-display font-bold text-lg lg:text-xl text-primary text-right whitespace-nowrap">
+                  <div className="font-display text-xl lg:text-2xl text-primary text-right whitespace-nowrap tabular-nums">
                     {formatBRL(o.total)}
                   </div>
                 </div>
@@ -163,14 +164,14 @@ function Historico() {
                   ) : o.status === "cancelled" ? (
                     <Badge
                       variant="outline"
-                      className="text-orange-600 border-orange-300 bg-orange-50"
+                      className="text-muted-foreground border-border bg-muted line-through decoration-1"
                     >
                       Cancelada
                     </Badge>
                   ) : (
                     <Badge
                       variant="outline"
-                      className="text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/20"
+                      className="text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/15"
                     >
                       <Clock className="h-3 w-3 mr-1" /> Pendente
                     </Badge>

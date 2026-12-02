@@ -1,7 +1,7 @@
 import type { OrderItem, Product } from "./types";
 import { uid } from "./format";
 
-// Extrai itens como "2x 17", "3x açaí 500ml", "1 - Açaí 26"
+// Extrai itens como "2x prato feito", "3x Refrigerante lata", "1 - Marmitex 22"
 export function parseWhatsappText(text: string, products: Product[]): OrderItem[] {
   if (!text) return [];
   const lines = text.split(/\r?\n/);

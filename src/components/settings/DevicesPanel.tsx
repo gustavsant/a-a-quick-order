@@ -30,8 +30,8 @@ export function ConnectPhones() {
   if (!url)
     return (
       <div className="text-sm text-muted-foreground">
-        Este computador não parece estar conectado a uma rede. Conecte-o ao Wi-Fi/roteador da loja
-        para usar os celulares.
+        Este computador não parece estar conectado a uma rede. Conecte-o ao Wi-Fi/roteador do
+        restaurante para usar os celulares.
       </div>
     );
 
@@ -119,8 +119,8 @@ export function PinSettings() {
           </>
         ) : (
           <>
-            <Unlock className="h-4 w-4 text-orange-500" /> Sem PIN — qualquer aparelho no Wi-Fi da
-            loja pode abrir o sistema.
+            <Unlock className="h-4 w-4 text-orange-500" /> Sem PIN — qualquer aparelho no Wi-Fi do
+            restaurante pode abrir o sistema.
           </>
         )}
       </div>

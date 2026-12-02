@@ -218,8 +218,8 @@ function manifest(settings: Settings) {
     short_name: settings.storeName.slice(0, 12),
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: `oklch(0.42 0.18 ${settings.themeHue})`,
+    background_color: "#f8f5ef",
+    theme_color: `oklch(0.2 0.014 ${settings.themeHue})`,
     icons,
   };
 }

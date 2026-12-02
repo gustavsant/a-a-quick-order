@@ -25,9 +25,9 @@ import { localDateKey, normalizeText, round2, uid } from "../src/lib/format";
 type StoredSettings = Omit<Settings, "nextOrderNumber" | "logoVersion" | "pinEnabled">;
 
 const DEFAULT_SETTINGS: StoredSettings = {
-  storeName: "Minha Loja",
+  storeName: "Meu Restaurante",
   footerText: "Obrigado pela preferência!",
-  themeHue: 305,
+  themeHue: 20,
   products: DEFAULT_PRODUCTS,
   printer: DEFAULT_PRINTER,
   setupDone: false,

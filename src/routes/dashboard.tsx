@@ -25,14 +25,14 @@ export const Route = createFileRoute("/dashboard")({
 });
 
 const COLORS = [
-  "var(--primary)",
-  "oklch(0.7 0.18 145)",
-  "oklch(0.72 0.18 60)",
-  "oklch(0.65 0.22 25)",
-  "oklch(0.55 0.2 250)",
-  "oklch(0.6 0.15 200)",
-  "oklch(0.7 0.15 330)",
-  "oklch(0.5 0.05 300)",
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "oklch(0.32 0.02 60)",
+  "oklch(0.8 0.04 80)",
+  "oklch(0.6 0.05 300)",
 ];
 
 function Dashboard() {
@@ -63,7 +63,7 @@ function Dashboard() {
     <AppShell title="Dashboard">
       <div className="p-4 lg:p-8 max-w-7xl mx-auto">
         <header className="mb-4 lg:mb-6">
-          <h1 className="text-2xl lg:text-4xl font-display font-bold">Dashboard</h1>
+          <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Análise das vendas pagas</p>
         </header>
 
@@ -104,7 +104,8 @@ function Dashboard() {
                     nameKey="name"
                     innerRadius={50}
                     outerRadius={100}
-                    paddingAngle={2}
+                    paddingAngle={1}
+                    stroke="var(--card)"
                   >
                     {byPayment.map((_, i) => (
                       <Cell key={i} fill={COLORS[i % COLORS.length]} />
@@ -116,7 +117,7 @@ function Dashboard() {
               </ResponsiveContainer>
             )}
           </ChartCard>
-          <ChartCard title="Produtos mais vendidos">
+          <ChartCard title="Itens mais vendidos">
             {bySize.length === 0 ? (
               <Empty />
             ) : (
@@ -141,11 +142,11 @@ function Dashboard() {
           ) : (
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={byDay}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis dataKey="date" stroke="var(--muted-foreground)" />
                 <YAxis stroke="var(--muted-foreground)" />
                 <Tooltip formatter={(v: number) => formatBRL(v)} />
-                <Bar dataKey="total" fill="var(--primary)" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="total" fill="var(--chart-1)" maxBarSize={36} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -168,16 +169,18 @@ function StatCard({
 }) {
   return (
     <Card
-      className={`border-0 ${accent ? "text-white" : ""}`}
+      className={`border-0 ${accent ? "text-white" : "shadow-[var(--shadow-md)]"}`}
       style={accent ? { background: "var(--gradient-hero)" } : undefined}
     >
       <CardContent className="p-3 lg:p-5">
         <div
-          className={`text-[10px] lg:text-xs uppercase tracking-wide ${accent ? "text-white/80" : "text-muted-foreground"}`}
+          className={`eyebrow !text-[0.625rem] lg:!text-[0.6875rem] ${accent ? "!text-[color:var(--gold)]" : ""}`}
         >
           {label}
         </div>
-        <div className="font-display font-bold text-xl lg:text-2xl mt-1 leading-tight">{value}</div>
+        <div className="font-display text-[1.625rem] lg:text-4xl mt-1.5 leading-tight tabular-nums">
+          {value}
+        </div>
         {sub && (
           <div className={`text-xs mt-1 ${accent ? "text-white/70" : "text-muted-foreground"}`}>
             {sub}
@@ -191,7 +194,7 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   return (
     <Card className="border-0 shadow-[var(--shadow-md)]">
       <CardHeader>
-        <CardTitle className="font-display">{title}</CardTitle>
+        <CardTitle className="font-display text-2xl">{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

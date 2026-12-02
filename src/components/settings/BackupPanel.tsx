@@ -36,7 +36,7 @@ export function BackupPanel({ compact = false }: { compact?: boolean }) {
     const ok = confirm(
       `Arquivo da versão antiga${sum.storeName ? ` (${sum.storeName})` : ""}: ` +
         `${sum.orders} comandas e ${sum.products} produtos.\n\n` +
-        "Nome da loja, rodapé, logo e produtos serão trocados pelos da versão antiga. " +
+        "Nome do restaurante, rodapé, logo e produtos serão trocados pelos da versão antiga. " +
         "A cor, a impressora e as comandas já feitas aqui são mantidas. Continuar?",
     );
     if (!ok) return;
@@ -75,7 +75,7 @@ export function BackupPanel({ compact = false }: { compact?: boolean }) {
     const mode = modeRef.current;
     const msg =
       mode === "all"
-        ? "Isto vai SUBSTITUIR todas as comandas e configurações desta loja pelas do backup. Continuar?"
+        ? "Isto vai SUBSTITUIR todas as comandas e configurações deste restaurante pelas do backup. Continuar?"
         : "Importar configurações, produtos, logo e impressora do backup? As comandas atuais são mantidas.";
     if (!confirm(msg)) {
       if (fileRef.current) fileRef.current.value = "";
@@ -114,7 +114,7 @@ export function BackupPanel({ compact = false }: { compact?: boolean }) {
             <div className="font-medium text-sm mb-1">Exportar</div>
             <p className="text-xs text-muted-foreground mb-2">
               Baixa um arquivo com tudo: configurações, produtos, logo e todas as comandas. Guarde
-              num pendrive ou na nuvem, ou use para montar a loja em outro computador.
+              num pendrive ou na nuvem, ou use para montar o restaurante em outro computador.
             </p>
             <Button asChild variant="outline">
               <a href="/api/backup" download>
@@ -128,7 +128,7 @@ export function BackupPanel({ compact = false }: { compact?: boolean }) {
       <div>
         <div className="font-medium text-sm mb-1">Importar</div>
         <p className="text-xs text-muted-foreground mb-2">
-          Use "só configurações" para criar outra loja com os mesmos produtos e visual, mas
+          Use "só configurações" para criar outro restaurante com os mesmos produtos e visual, mas
           começando sem comandas.
         </p>
         <div className="flex flex-wrap gap-2">

@@ -15,7 +15,7 @@ function Splash({ children }: { children?: React.ReactNode }) {
       className="min-h-screen flex items-center justify-center p-6"
       style={{ background: "var(--gradient-hero)" }}
     >
-      <div className="w-full max-w-sm rounded-3xl bg-card text-card-foreground p-6 shadow-[var(--shadow-lg)] text-center">
+      <div className="w-full max-w-sm rounded-sm bg-card text-card-foreground p-8 shadow-[var(--shadow-lg)] text-center">
         {children ?? <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />}
       </div>
     </div>
@@ -26,10 +26,10 @@ function ServerUnreachable() {
   return (
     <Splash>
       <WifiOff className="h-10 w-10 mx-auto text-destructive mb-3" />
-      <h1 className="font-display font-bold text-xl">Sem conexão com a loja</h1>
+      <h1 className="font-display text-3xl">Sem conexão com o restaurante</h1>
       <p className="text-sm text-muted-foreground mt-2">
-        Confira se o computador da loja está ligado com o sistema aberto e se este aparelho está no
-        mesmo Wi-Fi.
+        Confira se o computador do restaurante está ligado com o sistema aberto e se este aparelho
+        está no mesmo Wi-Fi.
       </p>
       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground mt-4">
         <Loader2 className="h-3.5 w-3.5 animate-spin" /> Tentando reconectar…
@@ -70,8 +70,8 @@ function PinScreen({ storeName, logoVersion }: { storeName: string; logoVersion:
       ) : (
         <Lock className="h-10 w-10 mx-auto text-primary mb-3" />
       )}
-      <h1 className="font-display font-bold text-xl">{storeName}</h1>
-      <p className="text-sm text-muted-foreground mt-1">Digite o PIN de acesso da loja</p>
+      <h1 className="font-display text-3xl">{storeName}</h1>
+      <p className="text-sm text-muted-foreground mt-1">Digite o PIN de acesso do restaurante</p>
       <form onSubmit={submit} className="mt-4 space-y-3">
         <Input
           autoFocus
@@ -89,7 +89,7 @@ function PinScreen({ storeName, logoVersion }: { storeName: string; logoVersion:
         </Button>
       </form>
       <p className="text-xs text-muted-foreground mt-4">
-        O PIN é definido no computador da loja, em Configurações → Aparelhos.
+        O PIN é definido no computador do restaurante, em Configurações → Aparelhos.
       </p>
     </Splash>
   );

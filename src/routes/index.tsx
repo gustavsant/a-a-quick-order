@@ -6,7 +6,7 @@ import {
   Trash2,
   Printer,
   Save,
-  Sparkles,
+  UtensilsCrossed,
   ClipboardPaste,
   ChevronDown,
   ChevronUp,
@@ -298,10 +298,10 @@ function NovaComanda() {
 
   return (
     <AppShell title={title}>
-      <div className="p-4 lg:p-8 max-w-7xl mx-auto pb-44 lg:pb-8">
+      <div className="p-4 lg:p-8 max-w-7xl mx-auto pb-56 lg:pb-8">
         <header className="mb-4 lg:mb-6 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl lg:text-4xl font-display font-bold text-foreground">
+            <h1 className="text-[2rem] lg:text-5xl font-display leading-tight text-foreground">
               {editOrder ? `Editando #${editOrder.number}` : "Nova Comanda"}
             </h1>
             <p className="text-xs lg:text-sm text-muted-foreground mt-0.5 hidden lg:block">
@@ -329,7 +329,7 @@ function NovaComanda() {
             <Button
               onClick={() => save(true, false)}
               disabled={saving}
-              className="hidden lg:inline-flex bg-gradient-to-r from-[var(--primary)] to-[var(--primary-glow)] text-primary-foreground shadow-[var(--shadow-glow)]"
+              className="hidden lg:inline-flex"
             >
               <Printer className="h-4 w-4 mr-1" /> Salvar e imprimir
             </Button>
@@ -342,18 +342,15 @@ function NovaComanda() {
             <Card className="border-0 shadow-[var(--shadow-md)]">
               <CardContent className="p-4 space-y-3">
                 <div>
-                  <Label
-                    htmlFor="cn"
-                    className="text-xs uppercase tracking-wide text-muted-foreground"
-                  >
-                    Cliente
+                  <Label htmlFor="cn" className="eyebrow">
+                    Cliente / mesa
                   </Label>
                   <Input
                     id="cn"
-                    placeholder="Nome (opcional)"
+                    placeholder="Nome ou mesa (opcional)"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="h-12 text-base"
+                    className="h-12 text-base mt-1.5"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -383,7 +380,7 @@ function NovaComanda() {
                     <Textarea
                       ref={waRef}
                       rows={5}
-                      placeholder={`Cole aqui.\nEx:\n2x Açaí 17\n1x 500ml`}
+                      placeholder={`Cole aqui.\nEx:\n2x Prato feito\n1x Refrigerante lata`}
                       value={whatsappText}
                       onChange={(e) => setWhatsappText(e.target.value)}
                       onPaste={(e) => {
@@ -402,47 +399,45 @@ function NovaComanda() {
             </Card>
 
             {/* Produtos */}
-            <Card
-              className="border-0 shadow-[var(--shadow-md)]"
-              style={{ background: "var(--gradient-card)" }}
-            >
+            <Card className="border-0 shadow-[var(--shadow-md)]">
               <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 font-display text-lg">
-                  <Sparkles className="h-5 w-5 text-primary" /> Produtos
+                <CardTitle className="flex items-center gap-2.5 font-display text-2xl">
+                  <UtensilsCrossed className="h-5 w-5 text-[color:var(--gold)]" /> Cardápio
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {settings.products.length === 0 && (
                   <p className="text-sm text-muted-foreground">
-                    Cadastre produtos em Configurações → Produtos.
+                    Cadastre os itens em Configurações → Cardápio.
                   </p>
                 )}
                 {groups.map(([category, products]) => (
                   <div key={category || "_"}>
                     {groups.length > 1 && (
-                      <div className="text-xs uppercase tracking-wide text-muted-foreground font-semibold mb-2">
-                        {category || "Outros"}
+                      <div className="flex items-center gap-3 mb-2.5">
+                        <span className="eyebrow">{category || "Outros"}</span>
+                        <span className="h-px flex-1 bg-border" />
                       </div>
                     )}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {products.map((p) => (
                         <button
                           key={p.id}
                           onClick={() => addProduct(p)}
-                          className="group relative rounded-2xl border-2 border-border bg-card p-3 lg:p-4 text-left active:scale-95 active:border-primary hover:border-primary hover:shadow-[var(--shadow-glow)] transition-all min-h-[88px]"
+                          className="group relative flex flex-col justify-between rounded-sm border border-border bg-card px-3.5 py-3 lg:px-4 text-left transition-colors hover:border-primary/50 active:bg-secondary active:border-primary min-h-[84px]"
                         >
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground pr-8 truncate">
-                            {p.custom ? "Preço livre" : groups.length > 1 ? " " : p.category || " "}
+                          <div className="pr-6">
+                            {p.custom && (
+                              <div className="eyebrow !text-[0.5625rem] mb-0.5">Preço livre</div>
+                            )}
+                            <div className="font-display text-[1.125rem] lg:text-xl leading-[1.15] text-foreground">
+                              {p.name}
+                            </div>
                           </div>
-                          <div className="font-semibold text-foreground text-sm leading-tight pr-6">
-                            {p.name}
+                          <div className="mt-2 text-[0.8125rem] font-medium tabular-nums tracking-wide text-primary">
+                            {p.custom ? "a definir" : formatBRL(p.price)}
                           </div>
-                          <div className="text-primary font-display font-bold text-base lg:text-lg mt-1">
-                            {p.custom ? "R$ ?" : formatBRL(p.price)}
-                          </div>
-                          <div className="absolute top-2 right-2 h-7 w-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md">
-                            <Plus className="h-4 w-4" />
-                          </div>
+                          <Plus className="absolute top-3 right-3 h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
                         </button>
                       ))}
                     </div>
@@ -454,7 +449,7 @@ function NovaComanda() {
             {/* Itens */}
             <Card className="border-0 shadow-[var(--shadow-md)]">
               <CardHeader className="pb-3 flex-row items-center justify-between">
-                <CardTitle className="font-display text-lg">Itens</CardTitle>
+                <CardTitle className="font-display text-2xl">Itens</CardTitle>
                 <span className="text-xs text-muted-foreground">{items.length} item(ns)</span>
               </CardHeader>
               <CardContent>
@@ -465,7 +460,7 @@ function NovaComanda() {
                 ) : (
                   <ul className="space-y-2">
                     {items.map((it) => (
-                      <li key={it.id} className="p-3 rounded-xl bg-muted/40 border border-border">
+                      <li key={it.id} className="p-3 rounded-sm bg-muted/50 border border-border">
                         <div className="flex items-center gap-2 mb-2">
                           <Input
                             className="flex-1 min-w-0 h-10"
@@ -491,7 +486,9 @@ function NovaComanda() {
                             >
                               <Minus className="h-4 w-4" />
                             </Button>
-                            <span className="w-8 text-center font-bold text-lg">{it.qty}</span>
+                            <span className="w-8 text-center font-semibold text-lg tabular-nums">
+                              {it.qty}
+                            </span>
                             <Button
                               size="icon"
                               variant="outline"
@@ -514,7 +511,7 @@ function NovaComanda() {
                               }
                             />
                           </div>
-                          <div className="font-display font-bold text-primary text-right whitespace-nowrap">
+                          <div className="font-medium tabular-nums text-primary text-right whitespace-nowrap">
                             {formatBRL(it.qty * it.unitPrice)}
                           </div>
                         </div>
@@ -536,12 +533,12 @@ function NovaComanda() {
             {/* Observações */}
             <Card className="border-0 shadow-[var(--shadow-md)]">
               <CardHeader className="pb-3">
-                <CardTitle className="font-display text-lg">Observações</CardTitle>
+                <CardTitle className="font-display text-2xl">Observações</CardTitle>
               </CardHeader>
               <CardContent>
                 <Textarea
                   rows={2}
-                  placeholder="Sem granola, entregar às 19h..."
+                  placeholder="Sem cebola, entregar às 19h..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
@@ -555,20 +552,21 @@ function NovaComanda() {
               className="border-0 overflow-hidden sticky top-4"
               style={{ background: "var(--gradient-hero)" }}
             >
-              <CardContent className="p-6 text-white">
-                <div className="text-sm opacity-80 uppercase tracking-wide">Total</div>
-                <div className="font-display font-bold text-5xl mt-1">{formatBRL(total)}</div>
-                <div className="mt-4">
-                  <Label className="text-white/80 text-xs uppercase">Pagamento</Label>
+              <CardContent className="p-7 text-white">
+                <div className="eyebrow !text-[color:var(--gold)]">Total</div>
+                <div className="font-display text-6xl mt-2 tabular-nums">{formatBRL(total)}</div>
+                <span className="rule-gold mt-5" />
+                <div className="mt-5">
+                  <Label className="eyebrow !text-white/60">Pagamento</Label>
                   <div className="grid grid-cols-3 gap-2 mt-2">
                     {(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((m) => (
                       <button
                         key={m}
                         onClick={() => setPaymentMethod(paymentMethod === m ? undefined : m)}
-                        className={`py-2 rounded-lg text-sm font-semibold transition ${
+                        className={`py-2 rounded-sm border text-xs uppercase tracking-[0.1em] transition ${
                           paymentMethod === m
-                            ? "bg-white text-primary"
-                            : "bg-white/10 text-white hover:bg-white/20"
+                            ? "border-[color:var(--gold)] text-[color:var(--gold)] bg-white/5"
+                            : "border-white/15 text-white/75 hover:border-white/35 hover:text-white"
                         }`}
                       >
                         {PAYMENT_LABELS[m]}
@@ -579,7 +577,7 @@ function NovaComanda() {
                     onClick={() => save(true, true)}
                     disabled={saving}
                     variant="secondary"
-                    className="w-full mt-3 bg-white text-primary hover:bg-white/90"
+                    className="w-full mt-4 h-11 bg-gold text-sidebar hover:bg-gold/90"
                   >
                     <Printer className="h-4 w-4 mr-1" /> Pagar e imprimir
                   </Button>
@@ -591,22 +589,25 @@ function NovaComanda() {
       </div>
 
       {/* Barra fixa — celular */}
-      <div className="no-print lg:hidden fixed left-0 right-0 z-30 px-3 pb-[calc(64px+env(safe-area-inset-bottom))] bottom-0 pointer-events-none">
+      <div className="no-print lg:hidden fixed left-0 right-0 z-30 pb-[calc(64px+env(safe-area-inset-bottom))] bottom-0 pointer-events-none">
         <div
-          className="pointer-events-auto rounded-2xl p-3 shadow-[var(--shadow-lg)] text-white"
+          className="pointer-events-auto px-4 pt-3 pb-3 text-white border-t border-white/10"
           style={{ background: "var(--gradient-hero)" }}
         >
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[10px] opacity-80 uppercase tracking-wide leading-none">
+              <div className="eyebrow !text-[0.625rem] !text-[color:var(--gold)] leading-none">
                 Total
               </div>
-              <div className="font-display font-bold text-2xl leading-tight mt-0.5">
+              <div className="font-display text-3xl leading-tight mt-0.5 tabular-nums">
                 {formatBRL(total)}
               </div>
             </div>
             {!editar && items.length > 0 && (
-              <button onClick={clearDraft} className="text-xs underline opacity-80">
+              <button
+                onClick={clearDraft}
+                className="text-[0.6875rem] uppercase tracking-[0.12em] text-white/60 hover:text-white"
+              >
                 Limpar
               </button>
             )}
@@ -616,7 +617,7 @@ function NovaComanda() {
               onClick={() => save(false, false)}
               disabled={saving}
               variant="secondary"
-              className="bg-white/15 text-white hover:bg-white/25 border-0 h-11"
+              className="bg-transparent text-white border border-white/20 hover:bg-white/10 h-11"
             >
               <Save className="h-4 w-4 mr-1" /> Salvar
             </Button>
@@ -624,7 +625,7 @@ function NovaComanda() {
               onClick={() => save(true, false)}
               disabled={saving}
               variant="secondary"
-              className="bg-white text-primary hover:bg-white/90 h-11 font-semibold"
+              className="bg-gold text-sidebar hover:bg-gold/90 h-11"
             >
               <Printer className="h-4 w-4 mr-1" /> {printerReady ? "Salvar e imprimir" : "Imprimir"}
             </Button>

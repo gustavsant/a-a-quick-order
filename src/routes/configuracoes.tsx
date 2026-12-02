@@ -25,8 +25,8 @@ import { useSaveSettings, useSettings } from "@/lib/queries";
 import type { Order, Product } from "@/lib/types";
 
 const TABS = [
-  { value: "loja", label: "Loja", icon: Store },
-  { value: "produtos", label: "Produtos", icon: UtensilsCrossed },
+  { value: "loja", label: "Restaurante", icon: Store },
+  { value: "produtos", label: "Cardápio", icon: UtensilsCrossed },
   { value: "impressora", label: "Impressora", icon: Printer },
   { value: "aparelhos", label: "Aparelhos", icon: Smartphone },
   { value: "backup", label: "Backup", icon: DatabaseBackup },
@@ -47,9 +47,9 @@ function Configuracoes() {
     <AppShell title="Configurações">
       <div className="p-4 lg:p-8 max-w-5xl mx-auto">
         <header className="mb-4 lg:mb-6">
-          <h1 className="text-2xl lg:text-4xl font-display font-bold">Configurações</h1>
+          <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Configurações</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Valem para todos os aparelhos da loja — mudou aqui, muda em todos na hora.
+            Valem para todos os aparelhos do restaurante — mudou aqui, muda em todos na hora.
           </p>
         </header>
 
@@ -66,7 +66,7 @@ function Configuracoes() {
                 <TabsTrigger
                   key={t.value}
                   value={t.value}
-                  className="flex-col sm:flex-row gap-1 py-2 text-[11px] sm:text-sm"
+                  className="flex-col sm:flex-row gap-1.5 py-2.5 text-[11px] sm:text-xs sm:uppercase sm:tracking-[0.12em]"
                 >
                   <Icon className="h-4 w-4" />
                   {t.label}
@@ -89,7 +89,7 @@ function Configuracoes() {
           <TabsContent value="backup">
             <Section
               title="Backup e outra instalação"
-              desc="Leve a loja para outro computador ou guarde uma cópia de segurança."
+              desc="Leve o restaurante para outro computador ou guarde uma cópia de segurança."
             >
               <BackupPanel />
             </Section>
@@ -138,7 +138,7 @@ function StoreTab() {
   }, [settings.storeName, settings.footerText]);
 
   async function submit() {
-    if (!storeName.trim()) return toast.error("O nome da loja não pode ficar vazio");
+    if (!storeName.trim()) return toast.error("O nome do restaurante não pode ficar vazio");
     if (nextNumber !== null && nextNumber < settings.nextOrderNumber) {
       if (!confirm("Voltar a numeração pode gerar comandas com número repetido. Continuar?"))
         return;
@@ -150,7 +150,7 @@ function StoreTab() {
         ...(nextNumber !== null ? { nextOrderNumber: nextNumber } : {}),
       });
       setNextNumber(null);
-      toast.success("Dados da loja salvos");
+      toast.success("Dados do restaurante salvos");
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -161,7 +161,7 @@ function StoreTab() {
       <Section title="Identidade">
         <div className="space-y-4">
           <div>
-            <Label>Nome da loja</Label>
+            <Label>Nome do restaurante</Label>
             <Input
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
@@ -222,7 +222,7 @@ function ProductsTab() {
     try {
       await save({ products: clean });
       setProducts(clean);
-      toast.success("Produtos salvos");
+      toast.success("Cardápio salvo");
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -230,13 +230,13 @@ function ProductsTab() {
 
   return (
     <Section
-      title="Produtos e preços"
+      title="Cardápio e preços"
       desc="Viram botões rápidos na tela de nova comanda. Categorias agrupam os botões."
     >
       <ProductsEditor value={products} onChange={setProducts} />
       <div className="sticky bottom-20 lg:bottom-4 mt-4 flex justify-end">
         <Button onClick={submit} disabled={!dirty} className="shadow-[var(--shadow-lg)]">
-          <Save className="h-4 w-4 mr-1" /> Salvar produtos
+          <Save className="h-4 w-4 mr-1" /> Salvar cardápio
         </Button>
       </div>
     </Section>
@@ -259,7 +259,7 @@ function PrinterTab() {
       number: settings.nextOrderNumber,
       customerName: "Cliente Exemplo",
       items,
-      notes: "Sem granola",
+      notes: "Sem cebola",
       total: items.reduce((s, it) => s + it.qty * it.unitPrice, 0),
       status: "pending",
       createdAt: now,
@@ -287,7 +287,10 @@ function PrinterTab() {
 function DevicesTab() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
-      <Section title="Conectar celulares" desc="Os celulares viram terminais de pedido desta loja.">
+      <Section
+        title="Conectar celulares"
+        desc="Os celulares viram terminais de pedido deste restaurante."
+      >
         <ConnectPhones />
       </Section>
       <div className="space-y-4 lg:space-y-6">

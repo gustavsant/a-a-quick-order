@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Quick Order - servidor da loja
+title Quick Order - servidor do restaurante
 cd /d "%~dp0"
 
 where node >nul 2>nul
@@ -35,7 +35,7 @@ if not exist "node_modules" (
 call npm run build || goto erro
 
 :iniciar
-rem Para rodar outra loja no mesmo computador, copie a pasta inteira e troque a porta abaixo.
+rem Para rodar outro restaurante no mesmo computador, copie a pasta inteira e troque a porta abaixo.
 if "%PORT%"=="" set PORT=3000
 node dist\server.mjs --port %PORT% --open
 echo.
