@@ -4,7 +4,14 @@ import { z } from "zod";
 import type { KitchenTicket, Order, ServerInfo, Settings } from "../src/lib/types";
 import { localDateKey } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
-import { ClosedError, NotFoundError, Store, type BackupFile, type ChangeResult } from "./db";
+import {
+  ClosedError,
+  InvalidError,
+  NotFoundError,
+  Store,
+  type BackupFile,
+  type ChangeResult,
+} from "./db";
 import { EventHub } from "./events";
 import { lanAddresses } from "./net";
 import { Diagnostics } from "./diagnostics";
@@ -12,7 +19,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.2.0";
+export const VERSION = "2.3.0";
 
 export interface AppContext {
   store: Store;
@@ -475,7 +482,7 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       const m = p.match(
-        /^\/api\/orders\/([\w-]{1,64})(?:\/(items|close|cancel|reopen|print)(?:\/([\w-]{1,64}))?)?$/,
+        /^\/api\/orders\/([\w-]{1,64})(?:\/(items|close|cancel|reopen|print|merge)(?:\/([\w-]{1,64}))?)?$/,
       );
       if (m) {
         const [, id, action, itemId] = m;
@@ -516,6 +523,22 @@ export function createApiHandler(ctx: AppContext) {
           const order = store.setStatus(id, action === "cancel" ? "cancelled" : "pending");
           broadcastOrders(id);
           send(res, 200, { order });
+          return true;
+        }
+        if (action === "merge" && method === "POST") {
+          const body = parse(z.object({ into: z.string().min(1).max(64) }), await readBody(req));
+          const r = store.mergeOrders(id, body.into, dev.name);
+          hub.broadcast({
+            type: "orders",
+            ids: [r.source.id, r.target.id],
+            merged: {
+              from: r.source.number,
+              to: r.target.number,
+              deviceId: dev.id,
+              deviceName: dev.name,
+            },
+          });
+          send(res, 200, r);
           return true;
         }
         if (action === "print" && method === "POST") {
@@ -649,6 +672,7 @@ export function createApiHandler(ctx: AppContext) {
       }
       if (e instanceof HttpError) send(res, e.status, { error: e.message });
       else if (e instanceof NotFoundError) send(res, 404, { error: e.message });
+      else if (e instanceof InvalidError) send(res, 400, { error: e.message });
       else if (e instanceof ClosedError) send(res, 409, { error: e.message, current: e.current });
       else {
         console.error(e);

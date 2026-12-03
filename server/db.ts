@@ -14,6 +14,7 @@ import {
   type KitchenLine,
   type KitchenTicket,
   type LogoRaster,
+  type MergeRef,
   type Order,
   type OrderItem,
   type OrdersPage,
@@ -88,15 +89,27 @@ export interface ChangeResult {
 
 export class NotFoundError extends Error {}
 
+/** Pedido que não faz sentido (ex: mesclar uma comanda nela mesma). */
+export class InvalidError extends Error {}
+
 /** A comanda já foi fechada ou cancelada: não recebe mais itens. */
 export class ClosedError extends Error {
   constructor(public current: Order) {
     super(
-      current.status === "paid"
-        ? `A comanda #${current.number} já foi fechada`
-        : `A comanda #${current.number} foi cancelada`,
+      current.mergedInto
+        ? `A comanda #${current.number} foi mesclada na comanda #${current.mergedInto.number}`
+        : current.status === "paid"
+          ? `A comanda #${current.number} já foi fechada`
+          : `A comanda #${current.number} foi cancelada`,
     );
   }
+}
+
+export interface MergeResult {
+  /** comanda que foi encerrada (os itens saíram dela) */
+  source: Order;
+  /** comanda que ficou com tudo */
+  target: Order;
 }
 
 export interface BackupFile {
@@ -572,11 +585,65 @@ export class Store {
     });
   }
 
+  /**
+   * Mescla duas comandas abertas: todos os itens de `sourceId` passam para
+   * `targetId` (marcados com o número de origem) e a origem é encerrada,
+   * apontando para o destino. Nada vai para a cozinha: os pedidos já saíram.
+   */
+  mergeOrders(sourceId: string, targetId: string, by?: string): MergeResult {
+    return this.transaction(() => {
+      if (sourceId === targetId) throw new InvalidError("Escolha outra comanda para mesclar");
+      const source = this.mustGet(sourceId);
+      const target = this.mustGet(targetId);
+      if (source.status !== "pending") throw new ClosedError(source);
+      if (target.status !== "pending") throw new ClosedError(target);
+      const now = new Date().toISOString();
+      const ref = (o: Order): MergeRef => ({
+        id: o.id,
+        number: o.number,
+        customerName: o.customerName,
+        total: o.total,
+        at: now,
+        by: by || undefined,
+      });
+
+      const moved = source.items.map((it) => ({ ...it, mergedFrom: source.number }));
+      const items = [...target.items, ...moved];
+      const notes = [target.notes, source.notes && `#${source.number}: ${source.notes}`]
+        .filter(Boolean)
+        .join("\n");
+      const nextTarget: Order = {
+        ...target,
+        items,
+        total: Store.sum(items),
+        notes: notes || undefined,
+        mergedFrom: [...(target.mergedFrom ?? []), ...(source.mergedFrom ?? []), ref(source)],
+        updatedAt: now,
+      };
+      const nextSource: Order = {
+        ...source,
+        status: "cancelled",
+        items: [],
+        total: 0,
+        mergedInto: ref(nextTarget),
+        updatedAt: now,
+      };
+      delete nextSource.mergedFrom;
+      this.writeOrder(nextTarget, false);
+      this.writeOrder(nextSource, false);
+      return { source: nextSource, target: nextTarget };
+    });
+  }
+
   /** Cancela uma comanda aberta, ou reabre uma fechada/cancelada. */
   setStatus(id: string, status: "cancelled" | "pending"): Order {
     return this.transaction(() => {
       const cur = this.mustGet(id);
       if (cur.status === status) return cur;
+      if (status === "pending" && cur.mergedInto)
+        throw new InvalidError(
+          `Esta comanda foi mesclada na #${cur.mergedInto.number}: os itens estão lá.`,
+        );
       if (status === "cancelled" && cur.status !== "pending") throw new ClosedError(cur);
       const next: Order = { ...cur, status, updatedAt: new Date().toISOString() };
       if (status === "pending") {

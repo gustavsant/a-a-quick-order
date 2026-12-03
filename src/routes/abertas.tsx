@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ChefHat, ChevronRight, Inbox, Plus, ReceiptText, Search } from "lucide-react";
+import { ChefHat, ChevronRight, Combine, Inbox, Plus, ReceiptText, Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { MergeDialog } from "@/components/order/MergeDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ function Abertas() {
   const { print } = useOrderActions();
   const navigate = useNavigate();
   const [q, setQ] = useState("");
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   const all = useMemo(() => data?.orders ?? [], [data]);
   const open = useMemo(() => {
@@ -39,20 +41,28 @@ function Abertas() {
   return (
     <AppShell title="Abertas">
       <div className="p-4 lg:p-8 max-w-5xl mx-auto pb-24 lg:pb-8">
-        <header className="mb-4 lg:mb-6 flex items-end justify-between gap-3">
-          <div>
+        <header className="mb-4 lg:mb-6 flex flex-wrap items-end justify-between gap-3">
+          <div className="flex-1 basis-40 min-w-0">
             <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Comandas Abertas</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
               {all.length} {all.length === 1 ? "conta aberta" : "contas abertas"} · consumo{" "}
               <span className="text-primary font-semibold">{formatBRL(totalAberto)}</span>
             </p>
           </div>
-          <Button asChild>
-            <Link to="/">
-              <Plus className="h-4 w-4" /> Nova
-            </Link>
-          </Button>
+          <div className="flex gap-2 shrink-0">
+            {all.length >= 2 && (
+              <Button variant="outline" onClick={() => setMergeOpen(true)}>
+                <Combine className="h-4 w-4" /> Mesclar
+              </Button>
+            )}
+            <Button asChild>
+              <Link to="/">
+                <Plus className="h-4 w-4" /> Nova
+              </Link>
+            </Button>
+          </div>
         </header>
+        <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} />
 
         {all.length > 6 && (
           <div className="relative mb-4">

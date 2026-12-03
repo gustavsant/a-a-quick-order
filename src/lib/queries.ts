@@ -256,6 +256,24 @@ export function useOrderActions() {
     close: (id: string, paymentMethod: PaymentMethod, serviceRate: number) =>
       simple(`/api/orders/${id}/close`, "POST", { paymentMethod, serviceRate }),
     cancel: (id: string) => simple(`/api/orders/${id}/cancel`, "POST"),
+    /** junta `sourceId` em `targetId`: os itens vão para o destino e a origem é encerrada */
+    merge: async (sourceId: string, targetId: string) => {
+      let r: { source: Order; target: Order };
+      try {
+        r = await api<{ source: Order; target: Order }>(`/api/orders/${sourceId}/merge`, {
+          method: "POST",
+          body: { into: targetId },
+        });
+      } catch (e) {
+        // pedido repetido (a resposta anterior se perdeu): a mescla já foi feita
+        const cur = e instanceof ApiError ? (e.data as { current?: Order })?.current : undefined;
+        if (cur?.mergedInto?.id !== targetId) throw e;
+        r = { source: cur, target: await api<Order>(`/api/orders/${targetId}`) };
+      }
+      qc.setQueryData(["order", r.target.id], r.target);
+      refresh(r.source);
+      return r;
+    },
     reopen: (id: string) => simple(`/api/orders/${id}/reopen`, "POST"),
     remove: async (id: string) => {
       await api(`/api/orders/${id}`, { method: "DELETE" });

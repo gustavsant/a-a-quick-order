@@ -25,6 +25,19 @@ export interface OrderItem {
   /** quando foi lançado na comanda e por qual aparelho */
   addedAt?: string;
   addedBy?: string;
+  /** veio de outra comanda numa mescla (número dela) */
+  mergedFrom?: number;
+}
+
+/** Referência a outra comanda envolvida numa mescla. */
+export interface MergeRef {
+  id: string;
+  number: number;
+  customerName?: string;
+  /** consumo que foi junto (sem taxa de serviço) */
+  total: number;
+  at: string;
+  by?: string;
 }
 
 /** Linha de um pedido da cozinha: item novo, cancelado ou com observação alterada. */
@@ -69,6 +82,10 @@ export interface Order {
   /** taxa de serviço cobrada no fechamento (% e valor) */
   serviceRate?: number;
   serviceFee?: number;
+  /** esta comanda foi mesclada (juntada) em outra: os itens estão lá */
+  mergedInto?: MergeRef;
+  /** comandas que foram mescladas nesta */
+  mergedFrom?: MergeRef[];
 }
 
 export type PrinterType = "none" | "network" | "system" | "device";
@@ -204,6 +221,8 @@ export type ServerEvent =
         customerName?: string;
         count: number;
       };
+      /** preenchido quando uma comanda é mesclada em outra */
+      merged?: { from: number; to: number; deviceId: string; deviceName: string };
     }
   | { type: "settings" }
   | { type: "devices"; devices: DeviceInfo[] }

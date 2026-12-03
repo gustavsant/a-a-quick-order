@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChefHat,
   CheckCircle2,
+  Combine,
   Loader2,
   MoreVertical,
   Pencil,
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { Composer } from "@/components/order/Composer";
 import { ItemDialog } from "@/components/order/MenuPicker";
+import { MergeDialog } from "@/components/order/MergeDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -180,8 +182,10 @@ function Detail({ order }: { order: Order }) {
   const [busy, setBusy] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [mergeOpen, setMergeOpen] = useState(false);
 
   const open = order.status === "pending";
+  const merged = order.mergedInto;
   const bill = billOf(order, settings.serviceRate);
   const items = useMemo(
     () =>
@@ -218,24 +222,27 @@ function Detail({ order }: { order: Order }) {
     if (await run(() => actions.remove(order.id), "Comanda excluída")) navigate({ to: "/abertas" });
   };
 
-  const statusBadge =
-    order.status === "paid" ? (
-      <Badge className="bg-[color:var(--success)] text-[color:var(--success-foreground)] border-0">
-        <CheckCircle2 className="h-3 w-3 mr-1" /> Paga
-        {order.paymentMethod ? ` · ${PAYMENT_LABELS[order.paymentMethod]}` : ""}
-      </Badge>
-    ) : order.status === "cancelled" ? (
-      <Badge variant="outline" className="text-muted-foreground line-through decoration-1">
-        Cancelada
-      </Badge>
-    ) : (
-      <Badge
-        variant="outline"
-        className="text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/15"
-      >
-        Aberta
-      </Badge>
-    );
+  const statusBadge = merged ? (
+    <Badge variant="outline" className="text-muted-foreground">
+      <Combine className="h-3 w-3 mr-1" /> Mesclada na #{merged.number}
+    </Badge>
+  ) : order.status === "paid" ? (
+    <Badge className="bg-[color:var(--success)] text-[color:var(--success-foreground)] border-0">
+      <CheckCircle2 className="h-3 w-3 mr-1" /> Paga
+      {order.paymentMethod ? ` · ${PAYMENT_LABELS[order.paymentMethod]}` : ""}
+    </Badge>
+  ) : order.status === "cancelled" ? (
+    <Badge variant="outline" className="text-muted-foreground line-through decoration-1">
+      Cancelada
+    </Badge>
+  ) : (
+    <Badge
+      variant="outline"
+      className="text-[color:var(--warning-foreground)] border-[color:var(--warning)] bg-[color:var(--warning)]/15"
+    >
+      Aberta
+    </Badge>
+  );
 
   return (
     <AppShell title={`Comanda #${order.number}`}>
@@ -261,7 +268,18 @@ function Detail({ order }: { order: Order }) {
               {order.createdBy ? ` · ${order.createdBy}` : ""}
               {order.paidAt && order.status === "paid" ? ` · Paga em ${when(order.paidAt)}` : ""}
             </p>
-            {order.notes && <p className="text-sm mt-1 italic">{order.notes}</p>}
+            {order.notes && (
+              <p className="text-sm mt-1 italic whitespace-pre-line">{order.notes}</p>
+            )}
+            {!!order.mergedFrom?.length && (
+              <p className="text-sm mt-1 text-muted-foreground">
+                <Combine className="inline h-3.5 w-3.5 -mt-0.5 mr-1" />
+                Inclui{" "}
+                {order.mergedFrom
+                  .map((m) => `#${m.number}${m.customerName ? ` (${m.customerName})` : ""}`)
+                  .join(", ")}
+              </p>
+            )}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -273,15 +291,22 @@ function Detail({ order }: { order: Order }) {
               <DropdownMenuItem onClick={() => setInfoOpen(true)}>
                 <Pencil className="h-4 w-4 mr-2" /> Editar nome e observação
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={printBill}>
-                <ReceiptText className="h-4 w-4 mr-2" /> Imprimir conferência
-              </DropdownMenuItem>
+              {!merged && (
+                <DropdownMenuItem onClick={printBill}>
+                  <ReceiptText className="h-4 w-4 mr-2" /> Imprimir conferência
+                </DropdownMenuItem>
+              )}
+              {open && (
+                <DropdownMenuItem onClick={() => setMergeOpen(true)}>
+                  <Combine className="h-4 w-4 mr-2" /> Mesclar com outra comanda
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               {open ? (
                 <DropdownMenuItem onClick={cancelOrder}>
                   <XCircle className="h-4 w-4 mr-2" /> Cancelar comanda
                 </DropdownMenuItem>
-              ) : (
+              ) : merged ? null : (
                 <DropdownMenuItem onClick={reopen}>
                   <RotateCcw className="h-4 w-4 mr-2" /> Reabrir comanda
                 </DropdownMenuItem>
@@ -292,6 +317,24 @@ function Detail({ order }: { order: Order }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </header>
+
+        {merged && (
+          <Card className="mb-4 lg:mb-6 border-primary/30 bg-primary/5 shadow-none">
+            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <Combine className="h-6 w-6 text-primary shrink-0" />
+              <div className="flex-1 text-sm">
+                Esta comanda foi <strong>mesclada na comanda #{merged.number}</strong>
+                {merged.customerName ? ` (${merged.customerName})` : ""} em {when(merged.at)}
+                {merged.by ? ` por ${merged.by}` : ""}. Os itens e a conta estão lá.
+              </div>
+              <Button asChild size="sm">
+                <Link to="/comanda/$id" params={{ id: merged.id }} search={{}}>
+                  Abrir comanda #{merged.number}
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 items-start">
           {/* Consumo */}
@@ -312,7 +355,11 @@ function Detail({ order }: { order: Order }) {
             <CardContent>
               {items.length === 0 ? (
                 <div className="py-8 text-center space-y-3">
-                  <p className="text-sm text-muted-foreground">Nenhum item lançado ainda.</p>
+                  <p className="text-sm text-muted-foreground">
+                    {merged
+                      ? `Os itens foram para a comanda #${merged.number}.`
+                      : "Nenhum item lançado ainda."}
+                  </p>
                   {open && (
                     <Button onClick={launch}>
                       <Plus className="h-4 w-4" /> Lançar itens
@@ -349,6 +396,11 @@ function Detail({ order }: { order: Order }) {
                             {[when(it.addedAt ?? order.createdAt), it.addedBy]
                               .filter(Boolean)
                               .join(" · ")}
+                            {it.mergedFrom && (
+                              <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-sm bg-muted px-1 py-px">
+                                <Combine className="h-2.5 w-2.5" /> da #{it.mergedFrom}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
@@ -410,7 +462,7 @@ function Detail({ order }: { order: Order }) {
                         <CheckCircle2 className="h-4 w-4" /> Fechar conta
                       </Button>
                     </>
-                  ) : (
+                  ) : merged ? null : (
                     <Button
                       variant="outline"
                       className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
@@ -515,7 +567,7 @@ function Detail({ order }: { order: Order }) {
                 <Plus className="h-4 w-4" /> Lançar
               </Button>
             </>
-          ) : (
+          ) : merged ? null : (
             <Button
               variant="outline"
               className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
@@ -580,6 +632,8 @@ function Detail({ order }: { order: Order }) {
         }}
         busy={busy}
       />
+
+      <MergeDialog anchor={order} open={mergeOpen} onOpenChange={setMergeOpen} />
 
       <InfoDialog
         open={infoOpen}

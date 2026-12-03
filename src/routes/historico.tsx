@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
+  Combine,
   Search,
   Printer,
   CheckCircle2,
@@ -198,7 +199,11 @@ function Historico() {
                   </button>
 
                   <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    {o.status === "paid" ? (
+                    {o.mergedInto ? (
+                      <Badge variant="outline" className="text-muted-foreground bg-muted">
+                        <Combine className="h-3 w-3 mr-1" /> Mesclada na #{o.mergedInto.number}
+                      </Badge>
+                    ) : o.status === "paid" ? (
                       <Badge className="bg-[color:var(--success)] text-[color:var(--success-foreground)] border-0">
                         <CheckCircle2 className="h-3 w-3 mr-1" />{" "}
                         {o.paymentMethod ? PAYMENT_LABELS[o.paymentMethod] : "Paga"}
@@ -219,7 +224,7 @@ function Historico() {
                       </Badge>
                     )}
                     <div className="flex-1" />
-                    {o.status !== "pending" && (
+                    {o.status !== "pending" && !o.mergedInto && (
                       <Button
                         size="icon"
                         variant="outline"
@@ -231,16 +236,18 @@ function Historico() {
                         <RotateCcw className="h-4 w-4" />
                       </Button>
                     )}
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      className="h-10 w-10"
-                      onClick={() => actions.print(o, { kind: "conferencia" })}
-                      aria-label="Imprimir conta"
-                      title="Imprimir conta"
-                    >
-                      <Printer className="h-4 w-4" />
-                    </Button>
+                    {!o.mergedInto && (
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        className="h-10 w-10"
+                        onClick={() => actions.print(o, { kind: "conferencia" })}
+                        aria-label="Imprimir conta"
+                        title="Imprimir conta"
+                      >
+                        <Printer className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button
                       size="icon"
                       variant="ghost"

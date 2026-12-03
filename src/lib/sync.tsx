@@ -331,6 +331,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
             );
             if (leading) beep();
           }
+          if (ev.merged && ev.merged.deviceId !== getDeviceId()) {
+            toast(`Comanda #${ev.merged.from} mesclada na #${ev.merged.to}`, {
+              description: ev.merged.deviceName,
+            });
+          }
           void qc.invalidateQueries({ queryKey: ["orders"] });
           void qc.invalidateQueries({ queryKey: ["order"] });
           void qc.invalidateQueries({ queryKey: ["stats"] });

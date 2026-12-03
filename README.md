@@ -36,6 +36,26 @@ serviço na nuvem:
 5. **Fechar conta** — escolha a forma de pagamento (e se cobra a taxa de serviço). A comanda vai
    para o histórico; dá para reabrir se precisar.
 
+### Mesclar comandas
+
+Quando duas contas viram uma só (o hóspede do quarto 12 jantou com o do 14, a mesa 3 juntou com a
+5…), dá para **mesclar**: na página da comanda, menu **⋮ → "Mesclar com outra comanda"**, ou em
+**Abertas → Mesclar** (aparece quando há 2 ou mais comandas abertas).
+
+São **duas confirmações**, para ninguém mesclar a conta errada:
+
+1. **Escolher** — toque na outra comanda. A tela mostra qual **sai e é encerrada** e qual **fica
+   com tudo**, com o total que vai ficar (e com serviço). Se estiver ao contrário, toque em
+   **Inverter**.
+2. **Confirmar** — um resumo final ("os N itens da #X passam para a #Y") com o aviso de que **não
+   dá para desfazer**. O botão **Sim, mesclar** fica travado por 2 segundos, para evitar toque
+   duplo. **Voltar** retorna à escolha sem perder nada.
+
+O que acontece: os itens passam para a comanda que fica (marcados com **"da #N"**), as observações
+são juntadas e a outra comanda é encerrada com o aviso **"Mesclada na #N"** e um atalho para a
+comanda de destino — inclusive no histórico. **Nada é impresso na cozinha** (os pedidos já
+saíram). Os outros aparelhos são avisados na hora.
+
 ### Duas impressões
 
 | Impressão       | Quando sai                                                             | O que mostra                                                                                       |
@@ -55,7 +75,7 @@ SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configuraç�
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.2.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.3.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em
