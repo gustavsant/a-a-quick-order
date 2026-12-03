@@ -84,6 +84,12 @@ export interface Order {
   serviceFee?: number;
   /** esta comanda foi mesclada (juntada) em outra: os itens estão lá */
   mergedInto?: MergeRef;
+  /**
+   * cópia do que esta comanda tinha quando foi mesclada (só para consulta:
+   * não entra em somas nem relatórios — quem cobra é a comanda de destino)
+   */
+  mergedItems?: OrderItem[];
+  mergedTotal?: number;
   /** comandas que foram mescladas nesta */
   mergedFrom?: MergeRef[];
 }

@@ -19,7 +19,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.3.0";
+export const VERSION = "2.3.1";
 
 export interface AppContext {
   store: Store;

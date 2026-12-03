@@ -152,7 +152,11 @@ function Historico() {
           )}
           {orders.map((o) => {
             const bill = billOf(o, settings.serviceRate);
-            const count = o.items.reduce((n, it) => n + it.qty, 0);
+            // mesclada: o que ela tinha (cópia guardada), não o que sobrou (nada)
+            const count = (o.mergedInto ? (o.mergedItems ?? []) : o.items).reduce(
+              (n, it) => n + it.qty,
+              0,
+            );
             return (
               <Card
                 key={o.id}
@@ -186,13 +190,26 @@ function Historico() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-display text-xl lg:text-2xl text-primary whitespace-nowrap tabular-nums">
-                        {formatBRL(o.status === "paid" ? bill.total : o.total)}
-                      </div>
-                      {o.status === "paid" && bill.fee > 0 && (
-                        <div className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
-                          inclui serviço {formatBRL(bill.fee)}
-                        </div>
+                      {o.mergedInto ? (
+                        <>
+                          <div className="font-display text-xl lg:text-2xl text-muted-foreground whitespace-nowrap tabular-nums">
+                            {formatBRL(o.mergedTotal ?? o.total)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground whitespace-nowrap">
+                            foi para a #{o.mergedInto.number}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-display text-xl lg:text-2xl text-primary whitespace-nowrap tabular-nums">
+                            {formatBRL(o.status === "paid" ? bill.total : o.total)}
+                          </div>
+                          {o.status === "paid" && bill.fee > 0 && (
+                            <div className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                              inclui serviço {formatBRL(bill.fee)}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                     <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />

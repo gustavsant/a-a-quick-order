@@ -187,9 +187,11 @@ function Detail({ order }: { order: Order }) {
   const open = order.status === "pending";
   const merged = order.mergedInto;
   const bill = billOf(order, settings.serviceRate);
+  // mesclada: mostra o que ela tinha (a cópia guardada na mescla), só para consulta
+  const movedTotal = order.mergedTotal ?? 0;
   const items = useMemo(
     () =>
-      [...order.items].sort((a, b) =>
+      [...(order.mergedInto ? (order.mergedItems ?? []) : order.items)].sort((a, b) =>
         (a.addedAt ?? order.createdAt).localeCompare(b.addedAt ?? order.createdAt),
       ),
     [order],
@@ -325,7 +327,8 @@ function Detail({ order }: { order: Order }) {
               <div className="flex-1 text-sm">
                 Esta comanda foi <strong>mesclada na comanda #{merged.number}</strong>
                 {merged.customerName ? ` (${merged.customerName})` : ""} em {when(merged.at)}
-                {merged.by ? ` por ${merged.by}` : ""}. Os itens e a conta estão lá.
+                {merged.by ? ` por ${merged.by}` : ""}. Os itens abaixo e a conta passaram para lá:
+                é na #{merged.number} que se cobra.
               </div>
               <Button asChild size="sm">
                 <Link to="/comanda/$id" params={{ id: merged.id }} search={{}}>
@@ -340,7 +343,14 @@ function Detail({ order }: { order: Order }) {
           {/* Consumo */}
           <Card className="border-0 shadow-[var(--shadow-md)] lg:col-span-2">
             <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
-              <CardTitle>Consumo</CardTitle>
+              <CardTitle>
+                Consumo
+                {merged && items.length > 0 && (
+                  <span className="ml-2 align-middle text-xs font-sans font-normal tracking-normal normal-case text-muted-foreground">
+                    transferido para a #{merged.number}
+                  </span>
+                )}
+              </CardTitle>
               {open && (
                 <Button
                   size="sm"
@@ -426,52 +436,78 @@ function Detail({ order }: { order: Order }) {
               style={{ background: "var(--gradient-hero)" }}
             >
               <CardContent className="p-6 lg:p-7 text-white space-y-1.5">
-                <Row label="Consumo" value={formatBRL(bill.subtotal)} />
-                {bill.rate > 0 && (
-                  <Row label={`Taxa de serviço (${pct(bill.rate)})`} value={formatBRL(bill.fee)} />
+                {merged ? (
+                  <>
+                    <div className="eyebrow !text-[color:var(--gold)]">
+                      Transferido para a #{merged.number}
+                    </div>
+                    <div className="font-display text-5xl lg:text-6xl tabular-nums">
+                      {formatBRL(movedTotal)}
+                    </div>
+                    <p className="text-sm text-white/70 pt-1">
+                      Consumo desta comanda. A conta (com serviço) é cobrada na #{merged.number}.
+                    </p>
+                    <div className="hidden lg:grid gap-2 pt-5">
+                      <Button asChild className="h-11 bg-gold text-sidebar hover:bg-gold/90">
+                        <Link to="/comanda/$id" params={{ id: merged.id }} search={{}}>
+                          <Combine className="h-4 w-4" /> Abrir comanda #{merged.number}
+                        </Link>
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Row label="Consumo" value={formatBRL(bill.subtotal)} />
+                    {bill.rate > 0 && (
+                      <Row
+                        label={`Taxa de serviço (${pct(bill.rate)})`}
+                        value={formatBRL(bill.fee)}
+                      />
+                    )}
+                    <span className="rule-gold !my-4" />
+                    <div className="eyebrow !text-[color:var(--gold)]">
+                      {bill.rate > 0 ? `Total com serviço` : "Total"}
+                    </div>
+                    <div className="font-display text-5xl lg:text-6xl tabular-nums">
+                      {formatBRL(bill.total)}
+                    </div>
+                    <div className="hidden lg:grid gap-2 pt-5">
+                      {open ? (
+                        <>
+                          <Button
+                            className="h-11 bg-gold text-sidebar hover:bg-gold/90"
+                            onClick={launch}
+                          >
+                            <Plus className="h-4 w-4" /> Lançar itens
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
+                            onClick={printBill}
+                          >
+                            <ReceiptText className="h-4 w-4" /> Imprimir conferência
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
+                            onClick={() => setCloseOpen(true)}
+                            disabled={busy}
+                          >
+                            <CheckCircle2 className="h-4 w-4" /> Fechar conta
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
+                          onClick={printBill}
+                        >
+                          <Printer className="h-4 w-4" /> Reimprimir conta
+                        </Button>
+                      )}
+                    </div>
+                  </>
                 )}
-                <span className="rule-gold !my-4" />
-                <div className="eyebrow !text-[color:var(--gold)]">
-                  {bill.rate > 0 ? `Total com serviço` : "Total"}
-                </div>
-                <div className="font-display text-5xl lg:text-6xl tabular-nums">
-                  {formatBRL(bill.total)}
-                </div>
-                <div className="hidden lg:grid gap-2 pt-5">
-                  {open ? (
-                    <>
-                      <Button
-                        className="h-11 bg-gold text-sidebar hover:bg-gold/90"
-                        onClick={launch}
-                      >
-                        <Plus className="h-4 w-4" /> Lançar itens
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
-                        onClick={printBill}
-                      >
-                        <ReceiptText className="h-4 w-4" /> Imprimir conferência
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
-                        onClick={() => setCloseOpen(true)}
-                        disabled={busy}
-                      >
-                        <CheckCircle2 className="h-4 w-4" /> Fechar conta
-                      </Button>
-                    </>
-                  ) : merged ? null : (
-                    <Button
-                      variant="outline"
-                      className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"
-                      onClick={printBill}
-                    >
-                      <Printer className="h-4 w-4" /> Reimprimir conta
-                    </Button>
-                  )}
-                </div>
               </CardContent>
             </Card>
 
@@ -537,10 +573,14 @@ function Detail({ order }: { order: Order }) {
         >
           <div className="min-w-0 mr-auto">
             <div className="eyebrow !text-[0.625rem] !text-[color:var(--gold)] leading-none">
-              {bill.rate > 0 ? `Total c/ serviço` : "Total"}
+              {merged
+                ? `Foi para a #${merged.number}`
+                : bill.rate > 0
+                  ? `Total c/ serviço`
+                  : "Total"}
             </div>
             <div className="font-display text-2xl leading-tight mt-0.5 tabular-nums">
-              {formatBRL(bill.total)}
+              {formatBRL(merged ? movedTotal : bill.total)}
             </div>
           </div>
           {open ? (
@@ -567,7 +607,13 @@ function Detail({ order }: { order: Order }) {
                 <Plus className="h-4 w-4" /> Lançar
               </Button>
             </>
-          ) : merged ? null : (
+          ) : merged ? (
+            <Button asChild className="h-11 bg-gold text-sidebar hover:bg-gold/90">
+              <Link to="/comanda/$id" params={{ id: merged.id }} search={{}}>
+                <Combine className="h-4 w-4" /> Abrir #{merged.number}
+              </Link>
+            </Button>
+          ) : (
             <Button
               variant="outline"
               className="h-11 bg-transparent text-white border-white/25 hover:bg-white/10 hover:text-white"

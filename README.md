@@ -53,8 +53,12 @@ São **duas confirmações**, para ninguém mesclar a conta errada:
 
 O que acontece: os itens passam para a comanda que fica (marcados com **"da #N"**), as observações
 são juntadas e a outra comanda é encerrada com o aviso **"Mesclada na #N"** e um atalho para a
-comanda de destino — inclusive no histórico. **Nada é impresso na cozinha** (os pedidos já
-saíram). Os outros aparelhos são avisados na hora.
+comanda de destino. **Nada é impresso na cozinha** (os pedidos já saíram). Os outros aparelhos
+são avisados na hora.
+
+A comanda que saiu **não fica zerada**: ela continua mostrando os itens e o valor que tinha
+("Transferido para a #N"), na página dela e no **Histórico** ("R$ 55,00 — foi para a #1"). É só
+para consulta: esse valor não entra de novo nas somas, porque quem cobra é a comanda de destino.
 
 ### Duas impressões
 
@@ -75,7 +79,7 @@ SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configuraç�
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.3.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.3.1.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em

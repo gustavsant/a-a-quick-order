@@ -229,6 +229,37 @@ export class Store {
       }
     }
     this.db.exec("CREATE INDEX IF NOT EXISTS idx_orders_paid ON orders(status, paid_ts)");
+    this.recoverMergedSnapshots();
+  }
+
+  /**
+   * A 2.3.0 não guardava, na comanda mesclada, o que ela tinha (ficava zerada).
+   * Recupera da comanda de destino: os itens marcados "da #N" e o valor
+   * registrado no momento da mescla.
+   */
+  private recoverMergedSnapshots() {
+    const rows = this.db
+      .prepare(
+        `SELECT data FROM orders WHERE json_extract(data, '$.mergedInto') IS NOT NULL
+           AND json_extract(data, '$.mergedTotal') IS NULL`,
+      )
+      .all() as { data: string }[];
+    if (!rows.length) return;
+    this.transaction(() => {
+      for (const r of rows) {
+        const o = this.rowToOrder(r);
+        // segue a corrente (#2 → #1 → #3) até a comanda que ficou com tudo
+        let dest = o.mergedInto ? this.getOrder(o.mergedInto.id) : undefined;
+        for (let hops = 0; dest?.mergedInto && hops < 50; hops++)
+          dest = this.getOrder(dest.mergedInto.id);
+        const items = (dest?.items ?? []).filter((it) => it.mergedFrom === o.number);
+        const ref = dest?.mergedFrom?.find((m) => m.id === o.id);
+        this.writeOrder(
+          { ...o, mergedItems: items, mergedTotal: ref?.total ?? Store.sum(items) },
+          false,
+        );
+      }
+    });
   }
 
   private stmt(sql: string): StatementSync {
@@ -352,7 +383,12 @@ export class Store {
 
   private writeOrder(o: Order, insert: boolean) {
     const search = normalizeText(
-      [o.customerName ?? "", String(o.number), ...o.items.map((i) => i.name)].join(" "),
+      [
+        o.customerName ?? "",
+        String(o.number),
+        ...o.items.map((i) => i.name),
+        ...(o.mergedItems ?? []).map((i) => i.name),
+      ].join(" "),
     );
     const paidTs = o.status === "paid" ? new Date(o.paidAt ?? o.updatedAt).getTime() : NaN;
     const params = [
@@ -607,7 +643,11 @@ export class Store {
         by: by || undefined,
       });
 
-      const moved = source.items.map((it) => ({ ...it, mergedFrom: source.number }));
+      // mantém a origem de itens que já vieram de outra mescla
+      const moved = source.items.map((it) => ({
+        ...it,
+        mergedFrom: it.mergedFrom ?? source.number,
+      }));
       const items = [...target.items, ...moved];
       const notes = [target.notes, source.notes && `#${source.number}: ${source.notes}`]
         .filter(Boolean)
@@ -626,6 +666,8 @@ export class Store {
         items: [],
         total: 0,
         mergedInto: ref(nextTarget),
+        mergedItems: source.items,
+        mergedTotal: source.total,
         updatedAt: now,
       };
       delete nextSource.mergedFrom;
