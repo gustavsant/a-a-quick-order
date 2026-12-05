@@ -2,6 +2,46 @@ export const formatBRL = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export const round2 = (v: number) => Math.round(v * 100) / 100;
+export const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** maior peso aceito num lançamento (kg) */
+export const MAX_WEIGHT_KG = 50;
+
+/** Peso com 3 casas: "0,452 kg" (ou "0.452 kg" em inglês). */
+export function formatKg(kg: number, en = false): string {
+  const n = kg.toLocaleString(en ? "en-US" : "pt-BR", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  });
+  return `${n} kg`;
+}
+
+/**
+ * Valor de um item pesado: peso × preço do kg, arredondado em centavos.
+ * A conta é feita em gramas × centavos (inteiros) para que o meio centavo
+ * arredonde sempre para cima, sem erro de ponto flutuante (0,25 × 69,90 = 17,48).
+ */
+export function weighedPrice(kg: number, perKg: number): number {
+  const grams = Math.round(kg * 1000);
+  const cents = Math.round(perKg * 100);
+  return Math.round((grams * cents) / 1000) / 100;
+}
+
+/**
+ * Lê o peso digitado e devolve em kg (NaN se não der para entender):
+ * - com vírgula ou ponto é kg, como mostra a balança: "0,452", "1.2"
+ * - só números é em gramas: "452"
+ * - aceita a unidade escrita: "452g", "0,452 kg"
+ */
+export function parseWeight(input: string): number {
+  const s = input.trim().toLowerCase().replace(/\s+/g, "");
+  const m = /^(\d+(?:[.,]\d+)?|[.,]\d+)(kg|g)?$/.exec(s);
+  if (!m) return NaN;
+  const n = parseFloat(m[1].replace(",", "."));
+  const grams = m[2] === "g" || (!m[2] && !/[.,]/.test(m[1]));
+  const kg = round3(grams ? n / 1000 : n);
+  return kg > 0 && kg <= MAX_WEIGHT_KG ? kg : NaN;
+}
 
 /** Data local no formato YYYY-MM-DD (sem converter para UTC). */
 export function localDateKey(d: Date = new Date()): string {

@@ -7,7 +7,7 @@
  */
 import type { BillLang, KitchenTicket, Order, OrderItem, Product } from "./types";
 import { billOf, DEFAULT_FOOTER_EN, PAYMENT_LABELS, PAYMENT_LABELS_EN } from "./types";
-import { formatBRL } from "./format";
+import { formatBRL, formatKg } from "./format";
 
 export type Align = "left" | "center" | "right";
 
@@ -212,7 +212,8 @@ export function buildKitchenTicket(
     divider();
     if (title) text(title, { align: "center", bold: true, double: fitsDouble(title) });
     for (const l of ls) {
-      text(`${l.qty}x ${upper(l.name)}`, { bold: true, tall: true });
+      const amount = l.weightKg ? formatKg(l.weightKg) : `${l.qty}x`;
+      text(`${amount} ${upper(l.name)}`, { bold: true, tall: true });
       if (l.notes) text(`   > ${l.notes}`, { bold: true, tall: true });
     }
   };
@@ -225,16 +226,37 @@ export function buildKitchenTicket(
   return lines;
 }
 
-/** Junta itens iguais (mesmo nome e preço) lançados em momentos diferentes. */
-function mergeForBill(order: Order, nameOf: (it: OrderItem) => string) {
-  const map = new Map<string, { name: string; qty: number; unitPrice: number }>();
-  for (const it of order.items) {
+type BillItem = {
+  name: string;
+  qty: number;
+  unitPrice: number;
+  weightKg?: number;
+  pricePerKg?: number;
+};
+
+/**
+ * Junta itens iguais (mesmo nome e preço) lançados em momentos diferentes.
+ * Pratos pesados não se juntam: cada um sai com o seu peso.
+ */
+function mergeForBill(order: Order, nameOf: (it: OrderItem) => string): BillItem[] {
+  const map = new Map<string, BillItem>();
+  order.items.forEach((it, i) => {
     const name = nameOf(it);
+    if (it.weightKg) {
+      map.set(`kg\u0000${i}`, {
+        name,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        weightKg: it.weightKg,
+        pricePerKg: it.pricePerKg,
+      });
+      return;
+    }
     const k = `${name}\u0000${it.unitPrice}`;
     const cur = map.get(k);
     if (cur) cur.qty += it.qty;
     else map.set(k, { name, qty: it.qty, unitPrice: it.unitPrice });
-  }
+  });
   return [...map.values()];
 }
 
@@ -276,7 +298,21 @@ export function buildBill(order: Order, opts: BillOptions): ReceiptLine[] {
 
   const items = mergeForBill(order, nameOf);
   if (!items.length) text(t.empty, { align: "center" });
+  // preço do kg sem "R$", para caber na linha da bobina de 58 mm
+  const num = (v: number) =>
+    v.toLocaleString(en ? "en-US" : "pt-BR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
   for (const it of items) {
+    if (it.weightKg) {
+      text(it.name);
+      cols(
+        `   ${formatKg(it.weightKg, en)} x ${num(it.pricePerKg ?? 0)}/kg`,
+        fmt(it.qty * it.unitPrice),
+      );
+      continue;
+    }
     text(`${it.qty}x ${it.name}`);
     cols(`   ${it.qty} x ${fmt(it.unitPrice)}`, fmt(it.qty * it.unitPrice));
   }

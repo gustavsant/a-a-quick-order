@@ -25,7 +25,7 @@ import {
   type Stats,
   PAYMENT_LABELS,
 } from "../src/lib/types";
-import { localDateKey, normalizeText, round2, uid } from "../src/lib/format";
+import { localDateKey, normalizeText, round2, round3, uid, weighedPrice } from "../src/lib/format";
 
 type StoredSettings = Omit<Settings, "nextOrderNumber" | "logoVersion" | "pinEnabled">;
 
@@ -59,6 +59,9 @@ export interface ItemInput {
   unitPrice: number;
   notes?: string;
   kitchen?: boolean;
+  /** item pesado (self service): o valor é calculado aqui, peso × preço do kg */
+  weightKg?: number;
+  pricePerKg?: number;
 }
 
 export interface NewOrderInput {
@@ -77,6 +80,8 @@ export interface ItemPatch {
   qty?: number;
   notes?: string | null;
   unitPrice?: number;
+  /** só para itens pesados: novo peso (o valor é recalculado) */
+  weightKg?: number;
 }
 
 /** Resultado de uma alteração: a comanda e, se houver, o pedido gerado para a cozinha. */
@@ -461,13 +466,19 @@ export class Store {
       .map((it) => {
         const product = it.productId ? products.get(it.productId) : undefined;
         const kitchen = product ? !!product.kitchen : !!it.kitchen;
+        // pesado: um prato por item, valor = peso × preço do kg
+        const kg = it.weightKg && it.weightKg > 0 ? round3(it.weightKg) : 0;
+        const perKg = kg
+          ? round2(Math.max(0, it.pricePerKg ?? (product?.byWeight ? product.price : it.unitPrice)))
+          : 0;
         return {
           id: it.id || uid(),
           productId: it.productId || undefined,
           name: it.name.trim(),
-          qty: Math.floor(it.qty),
-          unitPrice: round2(Math.max(0, it.unitPrice)),
+          qty: kg ? 1 : Math.floor(it.qty),
+          unitPrice: kg ? weighedPrice(kg, perKg) : round2(Math.max(0, it.unitPrice)),
           notes: it.notes?.trim() || undefined,
+          ...(kg ? { weightKg: kg, pricePerKg: perKg } : {}),
           ...(kitchen ? { kitchen: true } : {}),
           addedAt: at,
           addedBy: by || undefined,
@@ -490,7 +501,13 @@ export class Store {
   private static kitchenLines(items: OrderItem[]): KitchenLine[] {
     return items
       .filter((it) => it.kitchen)
-      .map((it) => ({ kind: "add" as const, name: it.name, qty: it.qty, notes: it.notes }));
+      .map((it) => ({
+        kind: "add" as const,
+        name: it.name,
+        qty: it.qty,
+        notes: it.notes,
+        ...(it.weightKg ? { weightKg: it.weightKg } : {}),
+      }));
   }
 
   private mustGet(id: string): Order {
@@ -559,20 +576,39 @@ export class Store {
       const item: OrderItem = { ...old };
       if (patch.qty !== undefined) item.qty = Math.max(0, Math.floor(patch.qty));
       if (patch.notes !== undefined) item.notes = patch.notes?.trim() || undefined;
-      if (patch.unitPrice !== undefined) item.unitPrice = round2(Math.max(0, patch.unitPrice));
+      if (old.weightKg) {
+        // pesado: é sempre 1 prato (0 remove); muda o peso e o valor acompanha
+        item.qty = Math.min(item.qty, 1);
+        if (patch.weightKg !== undefined && patch.weightKg > 0)
+          item.weightKg = round3(patch.weightKg);
+        item.unitPrice = weighedPrice(item.weightKg!, item.pricePerKg ?? 0);
+      } else if (patch.unitPrice !== undefined) {
+        item.unitPrice = round2(Math.max(0, patch.unitPrice));
+      }
+      const w = old.weightKg ? { weightKg: item.weightKg } : {};
 
       const lines: KitchenLine[] = [];
       if (old.kitchen) {
         const delta = item.qty - old.qty;
-        if (delta > 0) lines.push({ kind: "add", name: item.name, qty: delta, notes: item.notes });
+        if (delta > 0)
+          lines.push({ kind: "add", name: item.name, qty: delta, notes: item.notes, ...w });
         else if (delta < 0)
-          lines.push({ kind: "cancel", name: old.name, qty: -delta, notes: old.notes });
+          lines.push({
+            kind: "cancel",
+            name: old.name,
+            qty: -delta,
+            notes: old.notes,
+            ...(old.weightKg ? { weightKg: old.weightKg } : {}),
+          });
         // observação nova vale para o que continua no pedido
         if (item.qty > 0 && (item.notes ?? "") !== (old.notes ?? ""))
-          lines.push({ kind: "change", name: item.name, qty: item.qty, notes: item.notes });
+          lines.push({ kind: "change", name: item.name, qty: item.qty, notes: item.notes, ...w });
       }
       const unchanged =
-        item.qty === old.qty && item.notes === old.notes && item.unitPrice === old.unitPrice;
+        item.qty === old.qty &&
+        item.notes === old.notes &&
+        item.unitPrice === old.unitPrice &&
+        item.weightKg === old.weightKg;
       if (unchanged) return { order: cur, changed: false };
 
       const now = new Date().toISOString();

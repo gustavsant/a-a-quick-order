@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Scale,
   ReceiptText,
   RotateCcw,
   Trash2,
@@ -42,7 +43,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/api";
-import { formatBRL } from "@/lib/format";
+import { formatBRL, formatKg } from "@/lib/format";
 import { useOrder, useOrderActions, useSettings } from "@/lib/queries";
 import {
   billOf,
@@ -386,9 +387,18 @@ function Detail({ order }: { order: Order }) {
                         onClick={() => setEditing(it)}
                         className="w-full flex items-start gap-3 py-3 text-left enabled:hover:bg-muted/50 -mx-2 px-2 transition-colors"
                       >
-                        <span className="font-display text-2xl leading-none tabular-nums w-9 shrink-0 pt-0.5">
-                          {it.qty}×
-                        </span>
+                        {it.weightKg ? (
+                          <span className="w-9 shrink-0 pt-0.5 flex justify-center">
+                            <Scale
+                              className="h-5 w-5 text-[color:var(--gold)]"
+                              aria-label="por peso"
+                            />
+                          </span>
+                        ) : (
+                          <span className="font-display text-2xl leading-none tabular-nums w-9 shrink-0 pt-0.5">
+                            {it.qty}×
+                          </span>
+                        )}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 font-medium">
                             {it.kitchen && (
@@ -399,6 +409,14 @@ function Detail({ order }: { order: Order }) {
                             )}
                             <span className="break-words">{it.name}</span>
                           </div>
+                          {it.weightKg && (
+                            <div className="text-sm tabular-nums">
+                              {formatKg(it.weightKg)}{" "}
+                              <span className="text-muted-foreground">
+                                × {formatBRL(it.pricePerKg ?? 0)}/kg
+                              </span>
+                            </div>
+                          )}
                           {it.notes && (
                             <div className="text-sm italic text-muted-foreground">{it.notes}</div>
                           )}
@@ -417,9 +435,11 @@ function Detail({ order }: { order: Order }) {
                           <div className="font-medium tabular-nums">
                             {formatBRL(it.qty * it.unitPrice)}
                           </div>
-                          <div className="text-[11px] text-muted-foreground tabular-nums">
-                            {formatBRL(it.unitPrice)} un.
-                          </div>
+                          {!it.weightKg && (
+                            <div className="text-[11px] text-muted-foreground tabular-nums">
+                              {formatBRL(it.unitPrice)} un.
+                            </div>
+                          )}
                         </div>
                       </button>
                     </li>
@@ -632,10 +652,12 @@ function Detail({ order }: { order: Order }) {
         name={editing?.name ?? ""}
         kitchen={editing?.kitchen}
         askPrice={!!settings.products.find((p) => p.id === editing?.productId)?.custom}
+        pricePerKg={editing?.weightKg ? (editing.pricePerKg ?? 0) : undefined}
         initial={{
           qty: editing?.qty ?? 1,
           notes: editing?.notes,
           unitPrice: editing?.unitPrice ?? 0,
+          weightKg: editing?.weightKg,
         }}
         onClose={() => setEditing(null)}
         onSave={async (d) => {
@@ -645,15 +667,19 @@ function Detail({ order }: { order: Order }) {
               qty: d.qty,
               notes: d.notes ?? null,
               unitPrice: d.unitPrice,
+              ...(d.weightKg ? { weightKg: d.weightKg } : {}),
             }),
           );
           if (ok) setEditing(null);
         }}
         onRemove={async () => {
           if (!editing) return;
+          const what = editing.weightKg
+            ? `${editing.name} (${formatKg(editing.weightKg)})`
+            : `${editing.qty}x ${editing.name}`;
           const msg = editing.kitchen
-            ? `Cancelar ${editing.qty}x ${editing.name}? A cozinha recebe o cancelamento.`
-            : `Cancelar ${editing.qty}x ${editing.name}?`;
+            ? `Cancelar ${what}? A cozinha recebe o cancelamento.`
+            : `Cancelar ${what}?`;
           if (!confirm(msg)) return;
           const ok = await run(() => actions.removeItem(order.id, editing.id), "Item cancelado");
           if (ok) setEditing(null);

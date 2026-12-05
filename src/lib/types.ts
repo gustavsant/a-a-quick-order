@@ -11,6 +11,8 @@ export interface Product {
   kitchen?: boolean;
   /** nome na conferência em inglês (opcional; sem ele, usa o nome normal) */
   nameEn?: string;
+  /** vendido por peso (self service): `price` é o preço do kg e o peso é pedido ao lançar */
+  byWeight?: boolean;
 }
 
 export interface OrderItem {
@@ -27,6 +29,12 @@ export interface OrderItem {
   addedBy?: string;
   /** veio de outra comanda numa mescla (número dela) */
   mergedFrom?: number;
+  /**
+   * item pesado (self service): cada prato é um item com qty 1 e
+   * unitPrice = peso × preço do kg (arredondado em centavos)
+   */
+  weightKg?: number;
+  pricePerKg?: number;
 }
 
 /** Referência a outra comanda envolvida numa mescla. */
@@ -46,6 +54,8 @@ export interface KitchenLine {
   name: string;
   qty: number;
   notes?: string;
+  /** item pesado: sai o peso no lugar da quantidade */
+  weightKg?: number;
 }
 
 /** Pedido enviado para a cozinha (cada lançamento com itens de cozinha gera um). */

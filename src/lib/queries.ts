@@ -125,6 +125,8 @@ export interface ItemPatch {
   qty?: number;
   notes?: string | null;
   unitPrice?: number;
+  /** item pesado: novo peso em kg (o servidor recalcula o valor) */
+  weightKg?: number;
 }
 
 type ChangeResponse = { order: Order; ticket?: KitchenTicket; printQueued: boolean };

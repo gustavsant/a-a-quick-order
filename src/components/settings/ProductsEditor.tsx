@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChefHat, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChefHat, Plus, Scale, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -74,7 +74,9 @@ export function ProductsEditor({
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-[8rem_1fr_1fr] items-center gap-2">
             <div className="flex items-center gap-1">
-              <span className="text-xs text-muted-foreground">R$</span>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                {p.byWeight ? "R$/kg" : "R$"}
+              </span>
               <Input
                 type="number"
                 inputMode="decimal"
@@ -83,6 +85,7 @@ export function ProductsEditor({
                 className="h-10"
                 value={p.price}
                 disabled={p.custom}
+                aria-label={p.byWeight ? `Preço do kg de ${p.name || "produto"}` : undefined}
                 onChange={(e) => update(p.id, { price: parseFloat(e.target.value) || 0 })}
               />
             </div>
@@ -120,9 +123,28 @@ export function ProductsEditor({
             >
               <Switch
                 checked={!!p.custom}
-                onCheckedChange={(v) => update(p.id, { custom: v, price: v ? 0 : p.price })}
+                onCheckedChange={(v) =>
+                  update(p.id, {
+                    custom: v,
+                    price: v ? 0 : p.price,
+                    ...(v ? { byWeight: undefined } : {}),
+                  })
+                }
               />
               Preço livre
+            </label>
+            <label
+              className="flex items-center gap-2 text-xs whitespace-nowrap"
+              title="Self service: o preço é do kg e o peso é pedido ao lançar"
+            >
+              <Switch
+                checked={!!p.byWeight}
+                onCheckedChange={(v) =>
+                  update(p.id, { byWeight: v || undefined, ...(v ? { custom: false } : {}) })
+                }
+                aria-label={`${p.name || "Produto"} vendido por kg`}
+              />
+              <Scale className="h-3.5 w-3.5 text-[color:var(--gold)]" /> Vendido por kg
             </label>
           </div>
         </div>

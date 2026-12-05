@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ChefHat, Loader2, Minus, Plus, Send, UtensilsCrossed, X } from "lucide-react";
+import { ChefHat, Loader2, Minus, Plus, Scale, Send, UtensilsCrossed, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatBRL, uid } from "@/lib/format";
+import { formatBRL, formatKg, uid } from "@/lib/format";
 import type { OrderItem, Product } from "@/lib/types";
 import { ItemDialog, MenuPicker, type ItemDraft } from "./MenuPicker";
 
@@ -46,9 +46,28 @@ export function Composer({
   const canConfirm = !saving && (allowEmpty || items.length > 0);
 
   function add(p: Product, d: ItemDraft) {
+    // pesado: cada prato é um item, com o seu peso
+    if (d.weightKg) {
+      onItemsChange([
+        ...items,
+        {
+          id: uid(),
+          productId: p.id,
+          name: p.name,
+          qty: 1,
+          unitPrice: d.unitPrice,
+          weightKg: d.weightKg,
+          pricePerKg: p.price,
+          notes: d.notes,
+          ...(p.kitchen ? { kitchen: true } : {}),
+        },
+      ]);
+      return;
+    }
     const same = items.find(
       (it) =>
         it.productId === p.id &&
+        !it.weightKg &&
         (it.notes ?? "") === (d.notes ?? "") &&
         it.unitPrice === d.unitPrice,
     );
@@ -71,8 +90,8 @@ export function Composer({
   }
 
   function pick(p: Product) {
-    // item da cozinha abre a observação; preço livre pede o valor
-    if (p.kitchen || p.custom) setEditing({ kind: "new", product: p });
+    // item da cozinha abre a observação; preço livre pede o valor; por kg pede o peso
+    if (p.kitchen || p.custom || p.byWeight) setEditing({ kind: "new", product: p });
     else add(p, { qty: 1, unitPrice: p.price });
   }
 
@@ -124,32 +143,52 @@ export function Composer({
                         </div>
                       )}
                       <div className="text-xs text-muted-foreground tabular-nums">
-                        {formatBRL(it.qty * it.unitPrice)}
+                        {it.weightKg ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Scale className="h-3 w-3" /> {formatKg(it.weightKg)} ·{" "}
+                            {formatBRL(it.unitPrice)}
+                          </span>
+                        ) : (
+                          formatBRL(it.qty * it.unitPrice)
+                        )}
                       </div>
                     </button>
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    {it.weightKg ? (
                       <Button
                         type="button"
                         size="icon"
                         variant="outline"
-                        className="h-9 w-9"
-                        onClick={() => setQty(it.id, it.qty - 1)}
-                        aria-label={`Menos ${it.name}`}
+                        className="h-9 w-9 shrink-0"
+                        onClick={() => setQty(it.id, 0)}
+                        aria-label={`Tirar ${it.name} ${formatKg(it.weightKg)}`}
                       >
-                        {it.qty === 1 ? <X className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+                        <X className="h-4 w-4" />
                       </Button>
-                      <span className="w-8 text-center font-semibold tabular-nums">{it.qty}</span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="outline"
-                        className="h-9 w-9"
-                        onClick={() => setQty(it.id, it.qty + 1)}
-                        aria-label={`Mais ${it.name}`}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-9 w-9"
+                          onClick={() => setQty(it.id, it.qty - 1)}
+                          aria-label={`Menos ${it.name}`}
+                        >
+                          {it.qty === 1 ? <X className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+                        </Button>
+                        <span className="w-8 text-center font-semibold tabular-nums">{it.qty}</span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="outline"
+                          className="h-9 w-9"
+                          onClick={() => setQty(it.id, it.qty + 1)}
+                          aria-label={`Mais ${it.name}`}
+                        >
+                          <Plus className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -241,12 +280,22 @@ export function Composer({
             ? !!editing.product.custom
             : !!products.find((p) => p.id === editing?.item.productId)?.custom
         }
+        pricePerKg={
+          editing?.kind === "new"
+            ? editing.product.byWeight
+              ? editing.product.price
+              : undefined
+            : editing?.item.weightKg
+              ? (editing.item.pricePerKg ?? 0)
+              : undefined
+        }
         initial={
           editing?.kind === "cart"
             ? {
                 qty: editing.item.qty,
                 notes: editing.item.notes,
                 unitPrice: editing.item.unitPrice,
+                weightKg: editing.item.weightKg,
               }
             : { qty: 1, unitPrice: editing?.kind === "new" ? editing.product.price : 0 }
         }

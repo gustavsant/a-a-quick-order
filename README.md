@@ -26,7 +26,9 @@ serviço na nuvem:
 1. **Nova Comanda** — informe o hóspede, quarto ou mesa. Pode já lançar o primeiro pedido ou
    abrir vazia. Não se paga aqui e nada é impresso além do pedido da cozinha.
 2. **Lançar itens** — na página da comanda (ou em **Abertas → Lançar**), toque nos itens do
-   cardápio. Itens marcados como **"Para cozinha"** abrem o campo de observação ("sem sal",
+   cardápio ou **digite na busca** do cardápio (nome, categoria ou nome em inglês; sem precisar
+   de acento: "file" acha "Filé à parmegiana"). No computador, **Enter** adiciona o primeiro
+   resultado. Itens marcados como **"Para cozinha"** abrem o campo de observação ("sem sal",
    "bem passado"…). Ao confirmar, sai o **Pedido** na impressora.
 3. **Alterar / cancelar** — toque num item da comanda para mudar a quantidade, a observação ou
    cancelar. Se for item da cozinha, ela recebe o acréscimo, a alteração ou o **CANCELAMENTO**.
@@ -35,6 +37,22 @@ serviço na nuvem:
    o idioma: **Português** ou **English** (para hóspedes estrangeiros).
 5. **Fechar conta** — escolha a forma de pagamento (e se cobra a taxa de serviço). A comanda vai
    para o histórico; dá para reabrir se precisar.
+
+### Self service por kg
+
+Em **Configurações → Cardápio**, ligue **"Vendido por kg"** no item (ex.: "Self service") e
+coloque o **preço do kg**. Ao lançar, o sistema pede o **peso do prato** e calcula o valor:
+
+- digite como aparece na balança, em kg com vírgula — **0,452** — ou em gramas — **452**;
+- a tela mostra a conta antes de confirmar: _0,452 kg × R$ 69,90 = R$ 31,59_;
+- cada prato fica separado na comanda, com o seu peso. Para corrigir, toque no prato e mude o
+  peso: o valor é recalculado;
+- na conferência sai uma linha por prato: `0,452 kg x 69,90/kg   R$ 31,59` (em inglês,
+  `0.452 kg x 69.90/kg`).
+
+O valor é sempre calculado no computador do restaurante (peso × preço do kg, arredondado em
+centavos), aceita até 50 kg por prato e avisa quando o peso parece pequeno demais (menos de
+50 g — provavelmente faltou a vírgula).
 
 ### Mesclar comandas
 
@@ -79,7 +97,7 @@ SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configuraç�
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.3.1.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.4.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em

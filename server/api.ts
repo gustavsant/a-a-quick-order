@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import { z } from "zod";
 import type { KitchenTicket, Order, ServerInfo, Settings } from "../src/lib/types";
-import { localDateKey } from "../src/lib/format";
+import { localDateKey, MAX_WEIGHT_KG } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
 import {
   ClosedError,
@@ -19,7 +19,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.3.1";
+export const VERSION = "2.4.0";
 
 export interface AppContext {
   store: Store;
@@ -99,6 +99,8 @@ class HttpError extends Error {
 
 // ------------------------------------------------------------ validação
 const money = z.number().finite().min(0).max(1_000_000);
+/** peso de um item de self service, em kg (até 50 kg) */
+const weight = z.number().finite().gt(0).max(MAX_WEIGHT_KG);
 const itemSchema = z.object({
   id: z.string().max(64).optional(),
   productId: z.string().max(64).optional(),
@@ -107,6 +109,8 @@ const itemSchema = z.object({
   unitPrice: money,
   notes: z.string().max(500).optional(),
   kitchen: z.boolean().optional(),
+  weightKg: weight.optional(),
+  pricePerKg: money.optional(),
 });
 const payment = z.enum(["pix", "card", "cash"]);
 const rate = z.number().finite().min(0).max(100);
@@ -124,6 +128,7 @@ const itemPatchSchema = z.object({
   qty: z.number().int().min(0).max(10_000).optional(),
   notes: z.string().max(500).nullable().optional(),
   unitPrice: money.optional(),
+  weightKg: weight.optional(),
 });
 
 const orderPatchSchema = z.object({
@@ -171,6 +176,7 @@ const settingsPatchSchema = z.object({
         category: z.string().max(60).optional(),
         kitchen: z.boolean().optional(),
         nameEn: z.string().max(120).optional(),
+        byWeight: z.boolean().optional(),
       }),
     )
     .max(300)
