@@ -6,6 +6,7 @@ import { api, ApiError, errorMessage } from "./api";
 import type {
   BillLang,
   DeviceInfo,
+  Insights,
   KitchenTicket,
   Order,
   OrderItem,
@@ -99,6 +100,15 @@ export function useStats(from: string, to: string) {
   return useQuery({
     queryKey: ["stats", from, to],
     queryFn: () => api<Stats>(`/api/stats?from=${from}&to=${to}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Insights de vendas por produto num período; atualiza junto com as estatísticas. */
+export function useInsights(from: string, to: string) {
+  return useQuery({
+    queryKey: ["stats", "insights", from, to],
+    queryFn: () => api<Insights>(`/api/insights?from=${from}&to=${to}`),
     placeholderData: keepPreviousData,
   });
 }

@@ -19,7 +19,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.5.0";
+export const VERSION = "2.6.0";
 
 export interface AppContext {
   store: Store;
@@ -590,6 +590,19 @@ export function createApiHandler(ctx: AppContext) {
         let to = month(url.searchParams.get("to"));
         if (from > to) [from, to] = [to, from];
         send(res, 200, store.tips(from, to));
+        return true;
+      }
+
+      if (p === "/api/insights" && method === "GET") {
+        const today = localDateKey();
+        const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : today);
+        let from = day(url.searchParams.get("from"));
+        let to = day(url.searchParams.get("to"));
+        if (from > to) [from, to] = [to, from];
+        // no máximo ~3 anos de uma vez
+        const minFrom = localDateKey(new Date(new Date(to).getTime() - 1100 * 86_400_000));
+        if (from < minFrom) from = minFrom;
+        send(res, 200, store.insights(from, to));
         return true;
       }
 

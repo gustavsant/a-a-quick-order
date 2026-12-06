@@ -63,7 +63,11 @@ export function TipsCard() {
     from === to ? monthLabel(from) : `${monthLabel(from, true)} a ${monthLabel(to, true)}`;
 
   return (
-    <Card className="mb-4 lg:mb-6 border-0 shadow-[var(--shadow-md)]">
+    <Card
+      role="region"
+      aria-label="Gorjetas"
+      className="mb-4 lg:mb-6 border-0 shadow-[var(--shadow-md)]"
+    >
       <CardHeader className="pb-3 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 space-y-0">
         <div>
           <CardTitle className="font-display text-2xl flex items-center gap-2.5">

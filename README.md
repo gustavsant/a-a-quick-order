@@ -109,10 +109,37 @@ num período, mês a mês:
 A gorjeta conta no mês em que a conta foi **paga**. Comandas abertas, canceladas ou reabertas não
 entram. Os números se atualizam sozinhos quando alguém fecha uma conta.
 
+### Análise de vendas (Dashboard)
+
+No topo do **Dashboard** ficam as vendas de **hoje**, dos **últimos 7 dias**, do **mês** e quanto
+está **em aberto agora** (comandas abertas). Mais abaixo, a **Análise do período** mostra o que
+vende bem, o que sai pouco e quanto saiu de cada produto. Escolha o período pelos atalhos
+(**Hoje**, **7 dias**, **30 dias**, **Este mês**, **Mês passado**, **Este ano**) ou pelas datas
+**De** / **Até**:
+
+- **Faturamento, comandas pagas, ticket médio e itens vendidos**, cada um com a variação (▲/▼ %)
+  em relação ao período anterior do mesmo tamanho;
+- **Destaques** em frases curtas: o que mais fatura, o que mais sai, quantos produtos fazem 80% do
+  faturamento, o que mais cresceu e o que mais caiu, o dia da semana mais forte, o horário de pico,
+  o self service (kg e peso médio do prato) e quantos itens do cardápio não venderam;
+- **Mais vendidos** (top 10 por R$ ou por quantidade) e **Por categoria**;
+- **Vendas por dia**, **Dia da semana** (média por dia) e **Horário dos pedidos** (itens lançados
+  por hora);
+- **Saem pouco**: os que menos venderam e os itens do cardápio que **não venderam** no período, com
+  a data da última venda;
+- **Formas de pagamento** e **Self service por kg** (peso vendido, pratos, peso e valor médios);
+- **Todos os produtos**: quantidade, faturamento, % do total, variação, em quantas comandas apareceu
+  e a **curva ABC** (A = os que fazem 80% do faturamento, B = os próximos 15%, C = o resto). Dá para
+  buscar, ordenar e baixar em **planilha** (CSV, abre no Excel).
+
+Todo gráfico tem o botão de **tabela** no canto para ver os números exatos. Os valores são de
+consumo (sem a taxa de serviço) e contam no dia em que a conta foi **paga**. Itens de **preço
+livre** aparecem pelo nome digitado.
+
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.5.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.6.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em

@@ -181,6 +181,58 @@ export interface Stats {
   byDay: { date: string; total: number }[];
 }
 
+/** Números de um período (consumo, sem a taxa de serviço). */
+export interface InsightsSummary {
+  revenue: number;
+  orders: number;
+  avgTicket: number;
+  /** unidades vendidas (cada prato pesado conta 1) */
+  items: number;
+}
+
+/** Desempenho de um produto no período, comparado ao período anterior. */
+export interface ProductInsight {
+  /** id do produto, ou "n:<nome>" para itens sem produto */
+  key: string;
+  name: string;
+  category: string;
+  qty: number;
+  revenue: number;
+  /** comandas em que apareceu */
+  orders: number;
+  /** % do faturamento do período */
+  share: number;
+  /** curva ABC: A = os que fazem 80% do faturamento, B = os próximos 15%, C = o resto */
+  abc: "A" | "B" | "C";
+  prevQty: number;
+  prevRevenue: number;
+  /** itens pesados: total de kg */
+  kg?: number;
+}
+
+export interface Insights {
+  from: string;
+  to: string;
+  /** período anterior, do mesmo tamanho, para comparar */
+  prevFrom: string;
+  prevTo: string;
+  days: number;
+  summary: InsightsSummary;
+  prev: InsightsSummary;
+  /** do maior para o menor faturamento */
+  products: ProductInsight[];
+  /** itens do cardápio que não venderam no período (com a última venda, se houver) */
+  unsold: { id: string; name: string; category: string; price: number; lastSold?: string }[];
+  categories: { name: string; revenue: number; qty: number; share: number }[];
+  /** 0 = domingo; média por dia = revenue / days */
+  byWeekday: { day: number; revenue: number; orders: number; days: number }[];
+  /** pela hora em que os itens foram lançados */
+  byHour: { hour: number; qty: number; revenue: number }[];
+  byPayment: { method: PaymentMethod | null; name: string; revenue: number; orders: number }[];
+  /** self service por kg */
+  weight: { kg: number; plates: number; revenue: number } | null;
+}
+
 /** Gorjetas (taxa de serviço) de um mês. */
 export interface TipsMonth {
   /** "2026-12" */

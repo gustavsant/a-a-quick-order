@@ -22,6 +22,9 @@ import {
   type PaymentMethod,
   type Settings,
   type SettingsPatch,
+  type Insights,
+  type InsightsSummary,
+  type ProductInsight,
   type Stats,
   type TipsMonth,
   type TipsReport,
@@ -823,6 +826,203 @@ export class Store {
         }))
         .sort((a, b) => b.tips - a.tips),
       byMonth: months,
+    };
+  }
+
+  /**
+   * O que vende bem, o que sai pouco e quanto saiu por produto, das contas
+   * pagas entre `from` e `to` (YYYY-MM-DD, inclusive), comparando com o período
+   * anterior do mesmo tamanho. Valores de consumo (sem a taxa de serviço).
+   */
+  insights(from: string, to: string): Insights {
+    const start = dayStart(from);
+    const end = dayStart(to) + 86_400_000;
+    const [fy, fm, fd] = from.split("-").map(Number);
+    const days = Math.max(1, Math.round((end - start) / 86_400_000));
+    const prevStartDate = new Date(fy, fm - 1, fd - days);
+    const prevStart = prevStartDate.getTime();
+    const prevTo = localDateKey(new Date(fy, fm - 1, fd - 1));
+
+    const rows = this.stmt(
+      "SELECT paid_ts AS ts, payment_method AS m, data FROM orders WHERE status = 'paid' AND paid_ts >= ? AND paid_ts < ?",
+    ).all(prevStart, end) as { ts: number; m: PaymentMethod | null; data: string }[];
+
+    const menu = new Map(this.storedSettings().products.map((p) => [p.id, p]));
+    // produto do cardápio agrupa pelo id; preço livre ("Personalizado") e itens
+    // antigos sem produto agrupam pelo nome digitado
+    const menuOf = (it: OrderItem) => {
+      const m = it.productId ? menu.get(it.productId) : undefined;
+      return m && !m.custom ? m : undefined;
+    };
+    const keyOf = (it: OrderItem) =>
+      menuOf(it) || (it.productId && !menu.has(it.productId))
+        ? it.productId!
+        : `n:${normalizeText(it.name)}`;
+    const emptySummary = (): InsightsSummary => ({ revenue: 0, orders: 0, avgTicket: 0, items: 0 });
+    const cur = emptySummary();
+    const prev = emptySummary();
+    const products = new Map<string, ProductInsight & { seen: Set<string> }>();
+    const product = (it: OrderItem) => {
+      const key = keyOf(it);
+      let p = products.get(key);
+      if (!p) {
+        const m = menuOf(it);
+        p = {
+          key,
+          name: m?.name.trim() || it.name,
+          category: m?.category?.trim() || "",
+          qty: 0,
+          revenue: 0,
+          orders: 0,
+          share: 0,
+          abc: "C",
+          prevQty: 0,
+          prevRevenue: 0,
+          seen: new Set(),
+        };
+        products.set(key, p);
+      }
+      return p;
+    };
+    const weekday = Array.from({ length: 7 }, (_, day) => ({
+      day,
+      revenue: 0,
+      orders: 0,
+      days: 0,
+    }));
+    const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, qty: 0, revenue: 0 }));
+    const pay = new Map<PaymentMethod | null, { revenue: number; orders: number }>();
+    let weight: Insights["weight"] = null;
+
+    for (const r of rows) {
+      const o = JSON.parse(r.data) as Order;
+      const isCur = r.ts >= start;
+      const sum = isCur ? cur : prev;
+      sum.orders++;
+      sum.revenue += o.total;
+      for (const it of o.items) {
+        const value = it.qty * it.unitPrice;
+        sum.items += it.qty;
+        const p = product(it);
+        if (!isCur) {
+          p.prevQty += it.qty;
+          p.prevRevenue += value;
+          continue;
+        }
+        p.qty += it.qty;
+        p.revenue += value;
+        if (!p.seen.has(o.id)) {
+          p.seen.add(o.id);
+          p.orders++;
+        }
+        if (it.weightKg) {
+          p.kg = round3((p.kg ?? 0) + it.weightKg);
+          weight = weight ?? { kg: 0, plates: 0, revenue: 0 };
+          weight.kg = round3(weight.kg + it.weightKg);
+          weight.plates += it.qty;
+          weight.revenue += value;
+        }
+        const h = new Date(it.addedAt ?? o.createdAt).getHours();
+        hours[h].qty += it.qty;
+        hours[h].revenue += value;
+      }
+      if (!isCur) continue;
+      const wd = weekday[new Date(r.ts).getDay()];
+      wd.revenue += o.total;
+      wd.orders++;
+      const pm = pay.get(r.m) ?? { revenue: 0, orders: 0 };
+      pm.revenue += o.total;
+      pm.orders++;
+      pay.set(r.m, pm);
+    }
+    // quantas segundas, terças... cabem no período (para a média por dia da semana)
+    for (let i = 0; i < days; i++) weekday[new Date(fy, fm - 1, fd + i).getDay()].days++;
+
+    const fin = (s: InsightsSummary): InsightsSummary => ({
+      revenue: round2(s.revenue),
+      orders: s.orders,
+      items: s.items,
+      avgTicket: s.orders ? round2(s.revenue / s.orders) : 0,
+    });
+    const summary = fin(cur);
+    const total = summary.revenue;
+
+    // curva ABC pelo faturamento: A até 80% acumulado, B até 95%, C o resto
+    const sold = [...products.values()]
+      .filter((p) => p.qty > 0)
+      .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+    let acc = 0;
+    const list: ProductInsight[] = sold.map(({ seen: _seen, ...p }) => {
+      const share = total ? (p.revenue / total) * 100 : 0;
+      const abc = acc < 80 ? "A" : acc < 95 ? "B" : "C";
+      acc += share;
+      return {
+        ...p,
+        revenue: round2(p.revenue),
+        prevRevenue: round2(p.prevRevenue),
+        share: Math.round(share * 10) / 10,
+        abc,
+      };
+    });
+
+    const cats = new Map<string, { revenue: number; qty: number }>();
+    for (const p of list) {
+      const c = cats.get(p.category) ?? { revenue: 0, qty: 0 };
+      c.revenue += p.revenue;
+      c.qty += p.qty;
+      cats.set(p.category, c);
+    }
+
+    // cardápio que não vendeu nada (preço livre fica de fora), com a última venda
+    const soldKeys = new Set(list.map((p) => p.key));
+    const unsoldMenu = [...menu.values()].filter(
+      (p) => !p.custom && p.name.trim() && !soldKeys.has(p.id),
+    );
+    const last = new Map<string, number>();
+    if (unsoldMenu.length) {
+      const lastRows = this.stmt(
+        `SELECT json_extract(j.value, '$.productId') AS pid, MAX(o.paid_ts) AS ts
+           FROM orders o, json_each(o.data, '$.items') j
+          WHERE o.status = 'paid' AND o.paid_ts < ? GROUP BY pid`,
+      ).all(end) as { pid: string | null; ts: number }[];
+      for (const r of lastRows) if (r.pid) last.set(r.pid, r.ts);
+    }
+
+    return {
+      from,
+      to,
+      prevFrom: localDateKey(prevStartDate),
+      prevTo,
+      days,
+      summary,
+      prev: fin(prev),
+      products: list,
+      unsold: unsoldMenu.map((p) => ({
+        id: p.id,
+        name: p.name.trim(),
+        category: p.category?.trim() || "",
+        price: p.price,
+        ...(last.has(p.id) ? { lastSold: new Date(last.get(p.id)!).toISOString() } : {}),
+      })),
+      categories: [...cats.entries()]
+        .map(([name, c]) => ({
+          name,
+          revenue: round2(c.revenue),
+          qty: c.qty,
+          share: total ? Math.round((c.revenue / total) * 1000) / 10 : 0,
+        }))
+        .sort((a, b) => b.revenue - a.revenue),
+      byWeekday: weekday.map((w) => ({ ...w, revenue: round2(w.revenue) })),
+      byHour: hours.map((h) => ({ ...h, revenue: round2(h.revenue) })),
+      byPayment: [...pay.entries()]
+        .map(([method, v]) => ({
+          method,
+          name: method ? PAYMENT_LABELS[method] : "—",
+          revenue: round2(v.revenue),
+          orders: v.orders,
+        }))
+        .sort((a, b) => b.revenue - a.revenue),
+      weight: weight && { ...weight, revenue: round2(weight.revenue) },
     };
   }
 

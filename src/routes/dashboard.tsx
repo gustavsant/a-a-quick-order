@@ -1,162 +1,175 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { TipsCard } from "@/components/dashboard/TipsCard";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatBRL, localDateKey } from "@/lib/format";
-import { useStats } from "@/lib/queries";
 import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Legend,
-} from "recharts";
+  ByDay,
+  Categories,
+  Empty,
+  Highlights,
+  Hours,
+  KpiRow,
+  LowSellers,
+  Payments,
+  ProductsTable,
+  TopProducts,
+  WeightCard,
+  Weekdays,
+} from "@/components/dashboard/Insights";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatBRL, localDateKey } from "@/lib/format";
+import { useInsights, useOrders, useStats } from "@/lib/queries";
 
 export const Route = createFileRoute("/dashboard")({
   component: Dashboard,
 });
 
-const COLORS = [
-  "var(--chart-1)",
-  "var(--chart-2)",
-  "var(--chart-3)",
-  "var(--chart-4)",
-  "var(--chart-5)",
-  "oklch(0.32 0.02 60)",
-  "oklch(0.8 0.04 80)",
-  "oklch(0.6 0.05 300)",
-];
+function addDays(k: string, n: number) {
+  const [y, m, d] = k.split("-").map(Number);
+  return localDateKey(new Date(y, m - 1, d + n));
+}
 
 function Dashboard() {
   const today = localDateKey();
-  const monthAgo = localDateKey(new Date(Date.now() - 30 * 86400000));
-  const [from, setFrom] = useState(monthAgo);
+  const presets = useMemo(() => {
+    const [y, m] = today.split("-").map(Number);
+    return [
+      { label: "Hoje", from: today, to: today },
+      { label: "7 dias", from: addDays(today, -6), to: today },
+      { label: "30 dias", from: addDays(today, -29), to: today },
+      { label: "Este mês", from: localDateKey(new Date(y, m - 1, 1)), to: today },
+      {
+        label: "Mês passado",
+        from: localDateKey(new Date(y, m - 2, 1)),
+        to: localDateKey(new Date(y, m - 1, 0)),
+      },
+      { label: "Este ano", from: `${y}-01-01`, to: today },
+    ];
+  }, [today]);
+  const [from, setFrom] = useState(presets[2].from);
   const [to, setTo] = useState(today);
-  const { data } = useStats(from || monthAgo, to || today);
-
-  const stats = data ?? {
-    today: 0,
-    week: 0,
-    month: 0,
-    range: 0,
-    count: 0,
-    byPayment: [],
-    byProduct: [],
-    byDay: [],
-  };
-  const byPayment = stats.byPayment;
-  const bySize = stats.byProduct;
-  const byDay = stats.byDay.map((d) => ({
-    date: `${d.date.slice(8, 10)}/${d.date.slice(5, 7)}`,
-    total: d.total,
-  }));
+  const f = from || presets[2].from;
+  const t = to || today;
+  const { data: stats } = useStats(f, t);
+  const { data: ins, isFetching } = useInsights(f, t);
+  const { data: open } = useOrders({ status: "pending", limit: 1 });
 
   return (
     <AppShell title="Dashboard">
       <div className="p-4 lg:p-8 max-w-7xl mx-auto">
         <header className="mb-4 lg:mb-6">
           <h1 className="text-[2rem] lg:text-5xl font-display leading-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">Análise das vendas pagas</p>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Análise das vendas pagas (valores de consumo, sem a taxa de serviço)
+          </p>
         </header>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-4 lg:mb-6">
-          <StatCard label="Hoje" value={formatBRL(stats.today)} accent />
-          <StatCard label="Últimos 7 dias" value={formatBRL(stats.week)} />
-          <StatCard label="Mês atual" value={formatBRL(stats.month)} />
+          <StatCard label="Hoje" value={formatBRL(stats?.today ?? 0)} accent />
+          <StatCard label="Últimos 7 dias" value={formatBRL(stats?.week ?? 0)} />
+          <StatCard label="Mês atual" value={formatBRL(stats?.month ?? 0)} />
           <StatCard
-            label={`Comandas (período)`}
-            value={String(stats.count)}
-            sub={formatBRL(stats.range)}
+            label="Em aberto agora"
+            value={formatBRL(open?.sum ?? 0)}
+            sub={`${open?.total ?? 0} ${open?.total === 1 ? "comanda aberta" : "comandas abertas"}`}
           />
         </div>
 
         <TipsCard />
 
-        <Card className="mb-6 border-0 shadow-[var(--shadow-md)]">
-          <CardContent className="p-4 flex flex-wrap items-end gap-3">
-            <div className="w-full sm:w-auto sm:mr-2 sm:self-center">
-              <div className="eyebrow">Período dos gráficos</div>
-            </div>
-            <div>
-              <Label>De</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            </div>
-            <div>
-              <Label>Até</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-            </div>
-          </CardContent>
-        </Card>
+        <section aria-labelledby="analise" className="space-y-4 lg:space-y-6">
+          <Card className="border-0 shadow-[var(--shadow-md)]">
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <h2 id="analise" className="font-display text-2xl">
+                  Análise do período
+                </h2>
+                {isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap gap-2 mr-2">
+                  {presets.map((p) => {
+                    const active = p.from === f && p.to === t;
+                    return (
+                      <Button
+                        key={p.label}
+                        type="button"
+                        size="sm"
+                        variant={active ? "default" : "outline"}
+                        aria-pressed={active}
+                        onClick={() => {
+                          setFrom(p.from);
+                          setTo(p.to);
+                        }}
+                      >
+                        {p.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                  <div>
+                    <Label className="text-xs text-muted-foreground">De</Label>
+                    <Input
+                      type="date"
+                      value={from}
+                      max={to || undefined}
+                      onChange={(e) => setFrom(e.target.value)}
+                      aria-label="Análise de"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Até</Label>
+                    <Input
+                      type="date"
+                      value={to}
+                      min={from || undefined}
+                      onChange={(e) => setTo(e.target.value)}
+                      aria-label="Análise até"
+                    />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <ChartCard title="Por forma de pagamento">
-            {byPayment.length === 0 ? (
-              <Empty />
-            ) : (
-              <ResponsiveContainer width="100%" height={280}>
-                <PieChart>
-                  <Pie
-                    data={byPayment}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={50}
-                    outerRadius={100}
-                    paddingAngle={1}
-                    stroke="var(--card)"
-                  >
-                    {byPayment.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => formatBRL(v)} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </ChartCard>
-          <ChartCard title="Itens mais vendidos">
-            {bySize.length === 0 ? (
-              <Empty />
-            ) : (
-              <ResponsiveContainer width="100%" height={280}>
-                <PieChart>
-                  <Pie data={bySize} dataKey="value" nameKey="name" outerRadius={100}>
-                    {bySize.map((_, i) => (
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </ChartCard>
-        </div>
-
-        <ChartCard title="Vendas por dia">
-          {byDay.length === 0 ? (
-            <Empty />
+          {!ins ? (
+            <Card className="border-0 shadow-[var(--shadow-md)]">
+              <CardContent>
+                <Empty text="Carregando..." />
+              </CardContent>
+            </Card>
           ) : (
-            <ResponsiveContainer width="100%" height={300}>
-              <BarChart data={byDay}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="date" stroke="var(--muted-foreground)" />
-                <YAxis stroke="var(--muted-foreground)" />
-                <Tooltip formatter={(v: number) => formatBRL(v)} />
-                <Bar dataKey="total" fill="var(--chart-1)" maxBarSize={36} />
-              </BarChart>
-            </ResponsiveContainer>
+            // ao trocar o período, mantém o anterior meio apagado (sem piscar)
+            <div
+              className={`space-y-4 lg:space-y-6 transition-opacity ${isFetching ? "opacity-60" : ""}`}
+            >
+              <KpiRow data={ins} />
+              <Highlights data={ins} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
+                <TopProducts data={ins} />
+                <Categories data={ins} />
+              </div>
+              <ByDay byDay={stats?.byDay ?? []} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
+                <Weekdays data={ins} />
+                <Hours data={ins} />
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
+                <LowSellers data={ins} />
+                <div className="space-y-4 lg:space-y-6">
+                  <Payments data={ins} />
+                  <WeightCard data={ins} />
+                </div>
+              </div>
+              <ProductsTable data={ins} />
+            </div>
           )}
-        </ChartCard>
+        </section>
       </div>
     </AppShell>
   );
@@ -184,9 +197,7 @@ function StatCard({
         >
           {label}
         </div>
-        <div className="font-display text-[1.625rem] lg:text-4xl mt-1.5 leading-tight tabular-nums">
-          {value}
-        </div>
+        <div className="font-display text-[1.625rem] lg:text-4xl mt-1.5 leading-tight">{value}</div>
         {sub && (
           <div className={`text-xs mt-1 ${accent ? "text-white/70" : "text-muted-foreground"}`}>
             {sub}
@@ -194,20 +205,5 @@ function StatCard({
         )}
       </CardContent>
     </Card>
-  );
-}
-function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card className="border-0 shadow-[var(--shadow-md)]">
-      <CardHeader>
-        <CardTitle className="font-display text-2xl">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
-  );
-}
-function Empty() {
-  return (
-    <div className="py-12 text-center text-muted-foreground text-sm">Sem dados no período</div>
   );
 }
