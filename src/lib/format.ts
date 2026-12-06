@@ -51,6 +51,11 @@ export function localDateKey(d: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Mês local no formato YYYY-MM. */
+export function monthKey(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 /** Minúsculas e sem acentos — usado em buscas. */
 export function normalizeText(s: string): string {
   return s

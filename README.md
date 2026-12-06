@@ -94,10 +94,25 @@ SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configuraç�
 (campo opcional; sem ele, sai o nome em português). A frase final em inglês fica em
 **Configurações → Restaurante**.
 
+### Gorjetas (taxa de serviço)
+
+No **Dashboard**, o quadro **Gorjetas** soma a taxa de serviço de todos que **aceitaram pagar**
+num período, mês a mês:
+
+- escolha o período pelos meses (**De** / **Até**) ou pelos atalhos **Este mês**, **Mês passado**,
+  **Últimos 3 meses** e **Este ano**;
+- mostra o **total de gorjetas**, quantas contas **aceitaram** e quantas **recusaram** (fecharam
+  com a taxa desligada), a porcentagem de quem aceitou, o consumo sobre o qual a taxa foi cobrada,
+  a média por conta e quanto entrou por **PIX, cartão e espécie**;
+- com mais de um mês no período, aparece a lista **mês a mês** com o total no final.
+
+A gorjeta conta no mês em que a conta foi **paga**. Comandas abertas, canceladas ou reabertas não
+entram. Os números se atualizam sozinhos quando alguém fecha uma conta.
+
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.4.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.5.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em

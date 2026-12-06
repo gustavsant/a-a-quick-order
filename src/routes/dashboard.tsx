@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { TipsCard } from "@/components/dashboard/TipsCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatBRL, localDateKey } from "@/lib/format";
 import { useStats } from "@/lib/queries";
@@ -78,8 +79,13 @@ function Dashboard() {
           />
         </div>
 
+        <TipsCard />
+
         <Card className="mb-6 border-0 shadow-[var(--shadow-md)]">
           <CardContent className="p-4 flex flex-wrap items-end gap-3">
+            <div className="w-full sm:w-auto sm:mr-2 sm:self-center">
+              <div className="eyebrow">Período dos gráficos</div>
+            </div>
             <div>
               <Label>De</Label>
               <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />

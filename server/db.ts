@@ -23,9 +23,19 @@ import {
   type Settings,
   type SettingsPatch,
   type Stats,
+  type TipsMonth,
+  type TipsReport,
   PAYMENT_LABELS,
 } from "../src/lib/types";
-import { localDateKey, normalizeText, round2, round3, uid, weighedPrice } from "../src/lib/format";
+import {
+  localDateKey,
+  monthKey,
+  normalizeText,
+  round2,
+  round3,
+  uid,
+  weighedPrice,
+} from "../src/lib/format";
 
 type StoredSettings = Omit<Settings, "nextOrderNumber" | "logoVersion" | "pinEnabled">;
 
@@ -740,6 +750,82 @@ export class Store {
   }
 
   // --------------------------------------------------------------- stats
+  /**
+   * Gorjetas (taxa de serviço) das contas pagas entre os meses `from` e `to`
+   * ("2026-01" a "2026-12", inclusive), mês a mês. Conta no mês em que a conta
+   * foi paga; aceitou = pagou com a taxa, recusou = fechou sem a taxa.
+   */
+  tips(from: string, to: string): TipsReport {
+    const [fy, fm] = from.split("-").map(Number);
+    const [ty, tm] = to.split("-").map(Number);
+    const start = new Date(fy, fm - 1, 1).getTime();
+    const end = new Date(ty, tm, 1).getTime(); // 1º dia do mês seguinte
+
+    const months: TipsMonth[] = [];
+    for (let d = new Date(fy, fm - 1, 1); d.getTime() < end && months.length < 120;) {
+      months.push({ month: monthKey(d), tips: 0, accepted: 0, declined: 0, base: 0 });
+      d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    }
+    const byMonth = new Map(months.map((m) => [m.month, m]));
+    const pay = new Map<PaymentMethod | null, { tips: number; count: number }>();
+    let unknown = 0;
+
+    const rows = this.stmt(
+      `SELECT paid_ts AS ts, total, payment_method AS m,
+              json_extract(data, '$.serviceRate') AS rate, json_extract(data, '$.serviceFee') AS fee
+         FROM orders WHERE status = 'paid' AND paid_ts >= ? AND paid_ts < ?`,
+    ).all(start, end) as {
+      ts: number;
+      total: number;
+      m: PaymentMethod | null;
+      rate: number | null;
+      fee: number | null;
+    }[];
+    for (const r of rows) {
+      const mo = byMonth.get(monthKey(new Date(r.ts)));
+      if (!mo) continue;
+      if (r.rate === null) {
+        unknown++; // paga antes de existir a taxa de serviço
+        continue;
+      }
+      const fee = r.fee ?? round2((r.total * r.rate) / 100);
+      if (r.rate > 0 && fee > 0) {
+        mo.tips = round2(mo.tips + fee);
+        mo.accepted++;
+        mo.base = round2(mo.base + r.total);
+        const p = pay.get(r.m) ?? { tips: 0, count: 0 };
+        p.tips = round2(p.tips + fee);
+        p.count++;
+        pay.set(r.m, p);
+      } else {
+        mo.declined++;
+      }
+    }
+
+    const first = this.stmt(
+      "SELECT MIN(paid_ts) AS ts FROM orders WHERE status = 'paid' AND paid_ts IS NOT NULL",
+    ).get() as { ts: number | null };
+    const sum = (k: "tips" | "base") => round2(months.reduce((s, m) => s + m[k], 0));
+    return {
+      from,
+      to,
+      firstMonth: first.ts ? monthKey(new Date(first.ts)) : monthKey(),
+      tips: sum("tips"),
+      base: sum("base"),
+      accepted: months.reduce((n, m) => n + m.accepted, 0),
+      declined: months.reduce((n, m) => n + m.declined, 0),
+      unknown,
+      byPayment: [...pay.entries()]
+        .map(([method, v]) => ({
+          method,
+          name: method ? PAYMENT_LABELS[method] : "—",
+          ...v,
+        }))
+        .sort((a, b) => b.tips - a.tips),
+      byMonth: months,
+    };
+  }
+
   stats(from: string, to: string): Stats {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();

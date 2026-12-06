@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import { z } from "zod";
 import type { KitchenTicket, Order, ServerInfo, Settings } from "../src/lib/types";
-import { localDateKey, MAX_WEIGHT_KG } from "../src/lib/format";
+import { localDateKey, MAX_WEIGHT_KG, monthKey } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
 import {
   ClosedError,
@@ -19,7 +19,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.4.0";
+export const VERSION = "2.5.0";
 
 export interface AppContext {
   store: Store;
@@ -580,6 +580,17 @@ export function createApiHandler(ctx: AppContext) {
           send(res, 200, { ok: true });
           return true;
         }
+      }
+
+      if (p === "/api/tips" && method === "GET") {
+        // meses "YYYY-MM"; inválido ou vazio = mês atual
+        const month = (v: string | null) =>
+          v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : monthKey();
+        let from = month(url.searchParams.get("from"));
+        let to = month(url.searchParams.get("to"));
+        if (from > to) [from, to] = [to, from];
+        send(res, 200, store.tips(from, to));
+        return true;
       }
 
       if (p === "/api/stats" && method === "GET") {

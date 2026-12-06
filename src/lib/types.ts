@@ -181,6 +181,32 @@ export interface Stats {
   byDay: { date: string; total: number }[];
 }
 
+/** Gorjetas (taxa de serviço) de um mês. */
+export interface TipsMonth {
+  /** "2026-12" */
+  month: string;
+  /** soma das gorjetas pagas */
+  tips: number;
+  /** contas pagas com a taxa (aceitaram) */
+  accepted: number;
+  /** contas pagas sem a taxa (recusaram) */
+  declined: number;
+  /** consumo das contas que pagaram a taxa (a base da gorjeta) */
+  base: number;
+}
+
+/** Relatório de gorjetas entre dois meses (inclusive), mês a mês. */
+export interface TipsReport extends Omit<TipsMonth, "month"> {
+  from: string;
+  to: string;
+  /** mês da primeira conta paga (para a lista de meses) */
+  firstMonth: string;
+  /** contas pagas antes de existir a taxa de serviço (sem registro) */
+  unknown: number;
+  byPayment: { method: PaymentMethod | null; name: string; tips: number; count: number }[];
+  byMonth: TipsMonth[];
+}
+
 export interface DeviceInfo {
   id: string;
   name: string;

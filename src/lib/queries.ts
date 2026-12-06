@@ -16,6 +16,7 @@ import type {
   Settings,
   SettingsPatch,
   Stats,
+  TipsReport,
 } from "./types";
 import { printKey, trackPrint } from "./sync";
 import { useAskBillLanguage } from "@/components/PrintLanguage";
@@ -98,6 +99,15 @@ export function useStats(from: string, to: string) {
   return useQuery({
     queryKey: ["stats", from, to],
     queryFn: () => api<Stats>(`/api/stats?from=${from}&to=${to}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Gorjetas entre dois meses ("2026-01"); atualiza junto com as estatísticas. */
+export function useTips(from: string, to: string) {
+  return useQuery({
+    queryKey: ["stats", "tips", from, to],
+    queryFn: () => api<TipsReport>(`/api/tips?from=${from}&to=${to}`),
     placeholderData: keepPreviousData,
   });
 }
