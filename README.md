@@ -14,6 +14,8 @@ serviço na nuvem:
   janela de impressão — inclusive quando lançados no celular.
 - **Cada instalação é um restaurante.** Nome, logo, cor, cardápio e impressora são configurados
   pela própria tela. Para outro restaurante, é só instalar outra cópia.
+- **Cardápio digital para os clientes.** Uma página com banner, logo e todos os pratos (com foto,
+  em português e inglês) que o cliente abre pelo QR code da mesa.
 
 ```
   Celular (garçom) ──┐                               ┌── Impressora térmica (USB ou rede)
@@ -136,10 +138,52 @@ Todo gráfico tem o botão de **tabela** no canto para ver os números exatos. O
 consumo (sem a taxa de serviço) e contam no dia em que a conta foi **paga**. Itens de **preço
 livre** aparecem pelo nome digitado.
 
+## Cardápio digital (para os clientes)
+
+Uma página com o cardápio para o cliente abrir no celular pelo QR code: o **banner**, o **logo**, o
+nome do restaurante e, logo abaixo, **todos os pratos** com foto, descrição e preço, separados por
+categoria. Tem busca, abas das categorias que acompanham a rolagem e botão **PT / EN** (abre em
+inglês sozinho no celular de quem usa o aparelho em inglês). Tocando no prato, a foto abre grande.
+
+Tudo é configurado no próprio sistema:
+
+- **Configurações → Cardápio digital**: liga/desliga, QR code, banner, logo, frase e informações
+  (horário, formas de pagamento), ordem e nome em inglês das categorias, Wi-Fi dos clientes e a
+  publicação na internet. Ao lado aparece a prévia de como fica no celular.
+- **Configurações → Cardápio**: em cada prato, **Foto e descrição** (em português e inglês) e a
+  opção **Aparece no cardápio digital**. Nomes e preços são os mesmos das comandas: mudou lá, muda
+  no cardápio na hora. Itens de preço livre não aparecem.
+
+Pode usar as fotos do celular: o sistema reduz antes de guardar, para abrir rápido no 4G.
+
+### QR code nas mesas
+
+**Imprimir QR code para as mesas** monta uma folha A4 com 4 cartões para recortar: logo, nome, o QR
+code do cardápio e, se o Wi-Fi dos clientes estiver preenchido, um segundo QR code que conecta o
+celular no Wi-Fi sozinho. Imprima na impressora comum (não na térmica), em tamanho real.
+
+### No Wi-Fi do restaurante ou na internet
+
+- **Sem publicar**, o cardápio abre pelo endereço do computador (ex.:
+  `http://192.168.0.15/cardapio`): só para quem está **no Wi-Fi do restaurante** e com o computador
+  ligado. Defina um **PIN** em Configurações → Aparelhos — sem ele, um cliente no Wi-Fi que apagar o
+  `/cardapio` do endereço abre o sistema. Se o IP do computador mudar, imprima os QR codes de novo.
+- **Publicado na internet** (opcional e grátis), abre de qualquer lugar: 4G, Instagram, Google Maps.
+  1. Em **Cardápio digital → Publicar na internet**, clique em **Baixar site do cardápio (.zip)**.
+  2. Abra [app.netlify.com/drop](https://app.netlify.com/drop) e arraste o arquivo baixado (se não
+     aceitar, descompacte e arraste a pasta).
+  3. Crie a conta grátis (ou entre) para guardar o site: sem conta, ele é apagado em pouco tempo.
+  4. Cole o endereço do site (algo como `https://nome.netlify.app`) no sistema e salve. O QR code
+     passa a abrir esse endereço.
+
+  A cópia da internet **não muda sozinha**: mudou pratos, preços ou fotos, baixe o site de novo e
+  arraste no seu site no Netlify (aba _Deploys_). O site tem só o cardápio — nenhum dado das
+  comandas vai para a internet.
+
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.6.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.7.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em
@@ -259,7 +303,8 @@ comandas.
 
 - Banco: `data/quick-order.db` (SQLite).
 - Cópia automática por dia em `data/backups/` (mantém os últimos 30 dias).
-- Backup manual (arquivo `.json` com tudo) em **Configurações → Backup**.
+- Backup manual (arquivo `.json` com tudo, inclusive as fotos do cardápio digital) em
+  **Configurações → Backup**.
 
 ## Atualizar
 

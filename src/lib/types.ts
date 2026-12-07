@@ -13,6 +13,14 @@ export interface Product {
   nameEn?: string;
   /** vendido por peso (self service): `price` é o preço do kg e o peso é pedido ao lançar */
   byWeight?: boolean;
+  // ---- cardápio digital (página para os clientes) ----
+  /** texto curto abaixo do nome (ingredientes, porção...) */
+  description?: string;
+  descriptionEn?: string;
+  /** id da foto (servida em /cardapio/img/<id>) */
+  photo?: string;
+  /** não aparece no cardápio digital (continua no lançamento) */
+  menuHidden?: boolean;
 }
 
 export interface OrderItem {
@@ -137,6 +145,8 @@ export interface Settings {
   /** taxa de serviço sugerida no fechamento da conta, em % (0 = não cobra) */
   serviceRate: number;
   setupDone: boolean;
+  /** cardápio digital: página pública para os clientes (/cardapio) */
+  menu: DigitalMenu;
   // ---- campos derivados (somente leitura, calculados pelo servidor) ----
   nextOrderNumber: number;
   logoVersion: number; // 0 = sem logo
@@ -156,7 +166,41 @@ export type SettingsPatch = Partial<
     | "setupDone"
     | "nextOrderNumber"
   >
-> & { printer?: Partial<PrinterSettings> };
+> & { printer?: Partial<PrinterSettings>; menu?: DigitalMenuPatch };
+
+/** Alteração do cardápio digital: null apaga o campo (ex.: tirar o banner). */
+export type DigitalMenuPatch = { [K in keyof DigitalMenu]?: DigitalMenu[K] | null };
+
+/** Configuração da página pública do cardápio (os pratos vêm de `products`). */
+export interface DigitalMenu {
+  /** desligado: /cardapio mostra "cardápio indisponível" */
+  enabled: boolean;
+  /** id da imagem do topo (servida em /cardapio/img/<id>) */
+  banner?: string;
+  /** linha abaixo do nome, ex.: "Restaurante · Cozinha caiçara" */
+  subtitle: string;
+  subtitleEn?: string;
+  /** horário, endereço, telefone... */
+  info: string;
+  infoEn?: string;
+  /** nome das categorias em inglês (chave = nome em português) */
+  categoriesEn: Record<string, string>;
+  /** ordem das categorias na página (as que não estão aqui vão no fim) */
+  categoryOrder: string[];
+  /** endereço do cardápio publicado na internet (o QR code aponta para ele) */
+  publicUrl?: string;
+  /** Wi-Fi dos clientes, impresso no cartão com o QR code */
+  wifiName?: string;
+  wifiPassword?: string;
+}
+
+export const DEFAULT_MENU: DigitalMenu = {
+  enabled: true,
+  subtitle: "",
+  info: "",
+  categoriesEn: {},
+  categoryOrder: [],
+};
 
 export interface LogoRaster {
   width: number; // em pontos, múltiplo de 8

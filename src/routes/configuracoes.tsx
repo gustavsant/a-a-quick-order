@@ -1,16 +1,24 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Save, Store, UtensilsCrossed, Printer, Smartphone, DatabaseBackup } from "lucide-react";
+import {
+  Save,
+  Store,
+  UtensilsCrossed,
+  QrCode,
+  Printer,
+  Smartphone,
+  DatabaseBackup,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
 import { BillPreview, TicketPreview } from "@/components/Receipt";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BackupPanel } from "@/components/settings/BackupPanel";
+import { DigitalMenuTab } from "@/components/settings/DigitalMenuPanel";
 import { ConnectionDoctor } from "@/components/settings/ConnectionDoctor";
 import { HuePicker, LogoPicker } from "@/components/settings/BrandingPickers";
 import {
@@ -21,6 +29,7 @@ import {
 } from "@/components/settings/DevicesPanel";
 import { PrinterForm } from "@/components/settings/PrinterForm";
 import { ProductsEditor } from "@/components/settings/ProductsEditor";
+import { Section } from "@/components/settings/Section";
 import { errorMessage } from "@/lib/api";
 import { useBootstrap, useSaveSettings, useSettings } from "@/lib/queries";
 import type { BillLang, KitchenTicket, Order, Product } from "@/lib/types";
@@ -28,6 +37,7 @@ import type { BillLang, KitchenTicket, Order, Product } from "@/lib/types";
 const TABS = [
   { value: "loja", label: "Restaurante", icon: Store },
   { value: "produtos", label: "Cardápio", icon: UtensilsCrossed },
+  { value: "digital", label: "Cardápio digital", icon: QrCode },
   { value: "impressora", label: "Impressora", icon: Printer },
   { value: "aparelhos", label: "Aparelhos", icon: Smartphone },
   { value: "backup", label: "Backup", icon: DatabaseBackup },
@@ -60,14 +70,14 @@ function Configuracoes() {
             navigate({ to: "/configuracoes", search: { aba: v as Tab }, replace: true })
           }
         >
-          <TabsList className="w-full h-auto grid grid-cols-5 mb-4">
+          <TabsList className="w-full h-auto grid grid-cols-3 sm:grid-cols-6 mb-4">
             {TABS.map((t) => {
               const Icon = t.icon;
               return (
                 <TabsTrigger
                   key={t.value}
                   value={t.value}
-                  className="flex-col sm:flex-row gap-1.5 py-2.5 text-[11px] sm:text-xs sm:uppercase sm:tracking-[0.12em]"
+                  className="flex-col gap-1 py-2 text-[11px] sm:text-xs leading-tight whitespace-normal"
                 >
                   <Icon className="h-4 w-4" />
                   {t.label}
@@ -80,6 +90,9 @@ function Configuracoes() {
           </TabsContent>
           <TabsContent value="produtos">
             <ProductsTab />
+          </TabsContent>
+          <TabsContent value="digital">
+            <DigitalMenuTab />
           </TabsContent>
           <TabsContent value="impressora">
             <PrinterTab />
@@ -98,26 +111,6 @@ function Configuracoes() {
         </Tabs>
       </div>
     </AppShell>
-  );
-}
-
-function Section({
-  title,
-  desc,
-  children,
-}: {
-  title: string;
-  desc?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card className="border-0 shadow-[var(--shadow-md)]">
-      <CardHeader>
-        <CardTitle className="font-display">{title}</CardTitle>
-        {desc && <CardDescription>{desc}</CardDescription>}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
   );
 }
 
@@ -254,7 +247,14 @@ function ProductsTab() {
   }, [settings.products]);
 
   async function submit() {
-    const clean = products.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.trim() }));
+    const clean = products
+      .filter((p) => p.name.trim())
+      .map((p) => ({
+        ...p,
+        name: p.name.trim(),
+        description: p.description?.trim() || undefined,
+        descriptionEn: p.descriptionEn?.trim() || undefined,
+      }));
     try {
       await save({ products: clean });
       setProducts(clean);
@@ -267,9 +267,9 @@ function ProductsTab() {
   return (
     <Section
       title="Cardápio e preços"
-      desc="Viram botões rápidos ao lançar na comanda. Marque “Cozinha” nos pratos que devem ser impressos como pedido para a cozinha."
+      desc="Viram botões rápidos ao lançar na comanda. Marque “Cozinha” nos pratos que devem ser impressos como pedido para a cozinha. Em “Foto e descrição”, prepare cada prato para o cardápio digital."
     >
-      <ProductsEditor value={products} onChange={setProducts} />
+      <ProductsEditor value={products} onChange={setProducts} menuFields />
       <div className="sticky bottom-20 lg:bottom-4 mt-4 flex justify-end">
         <Button onClick={submit} disabled={!dirty} className="shadow-[var(--shadow-lg)]">
           <Save className="h-4 w-4 mr-1" /> Salvar cardápio

@@ -3,10 +3,12 @@
  * dados (padrão: ./data/quick-order.db). Usa o SQLite embutido no Node
  * (node:sqlite), então não há nada nativo para compilar/instalar.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
+  DEFAULT_MENU,
   DEFAULT_PRINTER,
   DEFAULT_PRODUCTS,
   DEFAULT_FOOTER_EN,
@@ -51,7 +53,34 @@ const DEFAULT_SETTINGS: StoredSettings = {
   printer: DEFAULT_PRINTER,
   serviceRate: DEFAULT_SERVICE_RATE,
   setupDone: false,
+  menu: DEFAULT_MENU,
 };
+
+/** Imagens do cardápio digital: só estes formatos, até 4 MB cada. */
+export const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export type MediaType = (typeof MEDIA_TYPES)[number];
+export const MAX_MEDIA_BYTES = 4_000_000;
+
+/** Confere os primeiros bytes: o conteúdo é mesmo a imagem que diz ser? */
+function sniffImage(data: Buffer): MediaType | undefined {
+  if (data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff)
+    return "image/jpeg";
+  if (data.length > 8 && data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
+    return "image/png";
+  if (
+    data.length > 12 &&
+    data.subarray(0, 4).toString("ascii") === "RIFF" &&
+    data.subarray(8, 12).toString("ascii") === "WEBP"
+  )
+    return "image/webp";
+  return undefined;
+}
+
+export interface MediaFile {
+  id: string;
+  mime: MediaType;
+  data: Buffer;
+}
 
 export interface OrderFilter {
   status?: OrderStatus | "all";
@@ -139,6 +168,8 @@ export interface BackupFile {
   logo: string | null;
   logoRaster: LogoRaster | null;
   orders: Order[];
+  /** fotos do cardápio digital (base64); backups antigos não têm */
+  media?: { id: string; mime: string; data: string }[];
 }
 
 /** Evita o aviso "SQLite is an experimental feature" no console. */
@@ -198,6 +229,12 @@ export class Store {
         token TEXT PRIMARY KEY,
         device_name TEXT,
         created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS media (
+        id TEXT PRIMARY KEY,
+        mime TEXT NOT NULL,
+        data BLOB NOT NULL,
+        created_ts INTEGER NOT NULL
       );
     `);
     if (opts.version) this.backupBeforeUpgrade(opts.version);
@@ -340,6 +377,7 @@ export class Store {
       products: saved.products ?? DEFAULT_SETTINGS.products,
       serviceRate: saved.serviceRate ?? DEFAULT_SERVICE_RATE,
       footerTextEn: saved.footerTextEn ?? DEFAULT_FOOTER_EN,
+      menu: { ...DEFAULT_MENU, ...(saved.menu ?? {}) },
     };
   }
 
@@ -355,18 +393,78 @@ export class Store {
   updateSettings(patch: SettingsPatch): Settings {
     this.transaction(() => {
       const cur = this.storedSettings();
-      const { nextOrderNumber, printer, ...rest } = patch;
+      const { nextOrderNumber, printer, menu, ...rest } = patch;
       const next: StoredSettings = {
         ...cur,
         ...rest,
         printer: { ...cur.printer, ...(printer ?? {}) },
+        menu: { ...cur.menu },
       };
+      // null = apagar o campo (ex.: tirar o banner)
+      for (const [k, v] of Object.entries(menu ?? {})) {
+        const key = k as keyof typeof next.menu;
+        if (v === null) delete next.menu[key];
+        else (next.menu as unknown as Record<string, unknown>)[key] = v;
+      }
       this.setMeta("settings", JSON.stringify(next));
       if (nextOrderNumber !== undefined) {
         this.setMeta("orderCounter", String(Math.max(1, Math.floor(nextOrderNumber))));
       }
     });
     return this.getSettings();
+  }
+
+  // ------------------------------------------------- imagens do cardápio
+  /**
+   * Guarda uma imagem e devolve o id (tirado do próprio conteúdo: a mesma
+   * foto enviada duas vezes vira um registro só, e o endereço nunca muda).
+   */
+  putMedia(data: Buffer): MediaFile {
+    if (data.length > MAX_MEDIA_BYTES) throw new InvalidError("Imagem grande demais (máx. 4 MB)");
+    const mime = sniffImage(data);
+    if (!mime) throw new InvalidError("Formato de imagem não aceito (use JPG, PNG ou WebP)");
+    const id = crypto.createHash("sha256").update(data).digest("hex").slice(0, 24);
+    this.stmt(
+      "INSERT INTO media(id, mime, data, created_ts) VALUES(?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET created_ts = excluded.created_ts",
+    ).run(id, mime, data, Date.now());
+    return { id, mime, data };
+  }
+
+  hasMedia(id: string): boolean {
+    return !!this.stmt("SELECT 1 FROM media WHERE id = ?").get(id);
+  }
+
+  getMedia(id: string): MediaFile | undefined {
+    const row = this.stmt("SELECT id, mime, data FROM media WHERE id = ?").get(id) as
+      { id: string; mime: MediaType; data: Uint8Array } | undefined;
+    return row && { id: row.id, mime: row.mime, data: Buffer.from(row.data) };
+  }
+
+  /** Imagens usadas hoje: o banner e as fotos dos pratos. */
+  usedMediaIds(): Set<string> {
+    const s = this.storedSettings();
+    const ids = new Set<string>();
+    if (s.menu.banner) ids.add(s.menu.banner);
+    for (const p of s.products) if (p.photo) ids.add(p.photo);
+    return ids;
+  }
+
+  /**
+   * Apaga imagens que não são mais usadas. Só as com mais de um dia: uma foto
+   * recém-enviada pode ainda não ter sido salva no cardápio.
+   */
+  pruneMedia(now = Date.now()): number {
+    const used = this.usedMediaIds();
+    const rows = this.stmt("SELECT id FROM media WHERE created_ts < ?").all(now - 86_400_000) as {
+      id: string;
+    }[];
+    let removed = 0;
+    for (const r of rows) {
+      if (used.has(r.id)) continue;
+      this.stmt("DELETE FROM media WHERE id = ?").run(r.id);
+      removed++;
+    }
+    return removed;
   }
 
   // ---------------------------------------------------------------- logo
@@ -1113,6 +1211,10 @@ export class Store {
       logo: this.getMeta("logo") ?? null,
       logoRaster: this.getLogoRaster() ?? null,
       orders: rows.map((r) => this.rowToOrder(r)),
+      media: [...this.usedMediaIds()]
+        .map((id) => this.getMedia(id))
+        .filter((m): m is MediaFile => !!m)
+        .map((m) => ({ id: m.id, mime: m.mime, data: m.data.toString("base64") })),
     };
   }
 
@@ -1134,6 +1236,13 @@ export class Store {
     let written = 0;
     this.transaction(() => {
       this.setMeta("settings", JSON.stringify({ ...b.settings, setupDone: true }));
+      for (const m of b.media ?? []) {
+        try {
+          if (typeof m?.data === "string") this.putMedia(Buffer.from(m.data, "base64"));
+        } catch {
+          /* imagem estragada no backup: ignora */
+        }
+      }
       if (b.logo) {
         this.setMeta("logo", b.logo);
         this.setMeta("logoVersion", String(Date.now()));

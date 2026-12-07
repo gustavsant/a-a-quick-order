@@ -1,7 +1,11 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
+import zlib from "node:zlib";
 import { z } from "zod";
 import type { KitchenTicket, Order, ServerInfo, Settings } from "../src/lib/types";
+import { cleanPublicUrl, slugify } from "../src/lib/digital-menu";
 import { localDateKey, MAX_WEIGHT_KG, monthKey } from "../src/lib/format";
 import { Auth, clientIp, isServerMachine } from "./auth";
 import {
@@ -14,12 +18,14 @@ import {
 } from "./db";
 import { EventHub } from "./events";
 import { lanAddresses } from "./net";
+import { menuFontFile, renderMenuPage, renderUnavailablePage, type MenuAssets } from "./menu-page";
+import { makeZip } from "./zip";
 import { Diagnostics } from "./diagnostics";
 import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.6.0";
+export const VERSION = "2.7.0";
 
 export interface AppContext {
   store: Store;
@@ -68,6 +74,7 @@ export function createContext(dataDir: string, port: () => number): AppContext {
     store.setMeta("lanIp", ip);
   };
   trackIp();
+  store.pruneMedia();
   const ipTimer = setInterval(trackIp, 60_000);
   ipTimer.unref?.();
 
@@ -161,6 +168,27 @@ const printerSchema = z.object({
   cut: z.boolean(),
 });
 
+/** id de uma imagem guardada (ver Store.putMedia) */
+const mediaId = z.string().regex(/^[a-f0-9]{24}$/, "imagem inválida");
+
+const menuSchema = z
+  .object({
+    enabled: z.boolean(),
+    banner: mediaId.nullable(),
+    subtitle: z.string().max(120),
+    subtitleEn: z.string().max(120).nullable(),
+    info: z.string().max(300),
+    infoEn: z.string().max(300).nullable(),
+    categoriesEn: z
+      .record(z.string().max(60), z.string().max(60))
+      .refine((r) => Object.keys(r).length <= 200, "categorias demais"),
+    categoryOrder: z.array(z.string().max(60)).max(200),
+    publicUrl: z.string().max(300).nullable(),
+    wifiName: z.string().max(64).nullable(),
+    wifiPassword: z.string().max(64).nullable(),
+  })
+  .partial();
+
 const settingsPatchSchema = z.object({
   storeName: z.string().trim().min(1).max(80).optional(),
   footerText: z.string().max(300).optional(),
@@ -177,10 +205,15 @@ const settingsPatchSchema = z.object({
         kitchen: z.boolean().optional(),
         nameEn: z.string().max(120).optional(),
         byWeight: z.boolean().optional(),
+        description: z.string().max(400).optional(),
+        descriptionEn: z.string().max(400).optional(),
+        photo: mediaId.optional(),
+        menuHidden: z.boolean().optional(),
       }),
     )
     .max(300)
     .optional(),
+  menu: menuSchema.optional(),
   printer: printerSchema.partial().optional(),
   serviceRate: rate.optional(),
   setupDone: z.boolean().optional(),
@@ -202,6 +235,39 @@ const logoSchema = z.object({
 });
 
 // ------------------------------------------------------------- helpers
+/** HTML com cache curto (sempre confere se mudou) e compactado quando dá. */
+function sendHtml(req: IncomingMessage, res: ServerResponse, status: number, html: string) {
+  const body = Buffer.from(html, "utf8");
+  const etag = `W/"${crypto.createHash("sha1").update(body).digest("base64url").slice(0, 22)}"`;
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-cache",
+    ETag: etag,
+    Vary: "Accept-Encoding",
+  };
+  if (status === 200 && req.headers["if-none-match"] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  const gz = /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+  const out = gz ? zlib.gzipSync(body, { level: 6 }) : body;
+  res.writeHead(status, {
+    ...headers,
+    ...(gz ? { "Content-Encoding": "gzip" } : {}),
+    "Content-Length": out.length,
+  });
+  res.end(req.method === "HEAD" ? undefined : out);
+}
+
+const LOGO_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg",
+};
+
 function send(res: ServerResponse, status: number, body: unknown) {
   const json = JSON.stringify(body);
   res.writeHead(status, {
@@ -252,6 +318,17 @@ function device(req: IncomingMessage, url: URL) {
     decode(url.searchParams.get("deviceName")) ||
     "Dispositivo";
   return { id: id.slice(0, 64), name: name.slice(0, 60) };
+}
+
+/** Configurações para montar o cardápio digital, sem fotos que não existem mais. */
+function menuSettings(store: Store): Settings {
+  const s = store.getSettings();
+  const has = (id?: string) => !!id && store.hasMedia(id);
+  return {
+    ...s,
+    menu: has(s.menu.banner) ? s.menu : { ...s.menu, banner: undefined },
+    products: s.products.map((p) => (p.photo && !has(p.photo) ? { ...p, photo: undefined } : p)),
+  };
 }
 
 /** Endereços para os celulares (o primeiro vira o QR code). Sem ":porta" quando atende na 80. */
@@ -334,9 +411,70 @@ export function createApiHandler(ctx: AppContext) {
     const p = url.pathname;
     const method = req.method ?? "GET";
 
-    // registro de acessos dos celulares (diagnóstico de conexão)
+    // registro de acessos dos celulares (diagnóstico de conexão) — os clientes
+    // abrindo o cardápio digital não entram nessa lista
     const fromServer = isServerMachine(req);
-    if (!fromServer) ctx.diag.access.record(req, clientIp(req));
+    const isMenu = p === "/cardapio" || p.startsWith("/cardapio/");
+    if (!fromServer && !isMenu) ctx.diag.access.record(req, clientIp(req));
+
+    // ---- cardápio digital: aberto para qualquer um, sem PIN
+    if (isMenu) {
+      if (method !== "GET" && method !== "HEAD") {
+        res.writeHead(405).end();
+        return true;
+      }
+      if (p === "/cardapio" || p === "/cardapio/") {
+        const s = menuSettings(store);
+        const preview = url.searchParams.has("previa") && auth.isAuthorized(req);
+        if (!s.menu.enabled && !preview) {
+          sendHtml(req, res, 404, renderUnavailablePage(s.storeName));
+          return true;
+        }
+        const host = String(req.headers.host ?? "").replace(/[^\w.:[\]-]/g, "");
+        const assets: MenuAssets = {
+          img: (id) => `/cardapio/img/${id}`,
+          logo: s.logoVersion ? `/api/logo?v=${s.logoVersion}` : undefined,
+          font: menuFontFile() ? `/cardapio/fonte.woff2?v=${VERSION}` : undefined,
+          shareImage:
+            s.menu.banner && host ? `http://${host}/cardapio/img/${s.menu.banner}` : undefined,
+        };
+        sendHtml(req, res, 200, renderMenuPage(s, assets));
+        return true;
+      }
+      const img = p.match(/^\/cardapio\/img\/([a-f0-9]{24})$/);
+      if (img) {
+        const f = store.getMedia(img[1]);
+        if (!f) {
+          res.writeHead(404).end();
+          return true;
+        }
+        res.writeHead(200, {
+          "Content-Type": f.mime,
+          "Content-Length": f.data.length,
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "X-Content-Type-Options": "nosniff",
+        });
+        res.end(method === "HEAD" ? undefined : f.data);
+        return true;
+      }
+      if (p === "/cardapio/fonte.woff2") {
+        const file = menuFontFile();
+        if (!file) {
+          res.writeHead(404).end();
+          return true;
+        }
+        const data = fs.readFileSync(file);
+        res.writeHead(200, {
+          "Content-Type": "font/woff2",
+          "Content-Length": data.length,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        });
+        res.end(method === "HEAD" ? undefined : data);
+        return true;
+      }
+      sendHtml(req, res, 404, renderUnavailablePage(store.getSettings().storeName));
+      return true;
+    }
 
     if (p === "/manifest.webmanifest") {
       res.writeHead(200, { "Content-Type": "application/manifest+json; charset=utf-8" });
@@ -412,11 +550,79 @@ export function createApiHandler(ctx: AppContext) {
         if (method === "GET") return (send(res, 200, store.getSettings()), true);
         if (method === "PUT") {
           const patch = parse(settingsPatchSchema, await readBody(req));
+          if (patch.menu && "publicUrl" in patch.menu && patch.menu.publicUrl) {
+            const clean = cleanPublicUrl(patch.menu.publicUrl);
+            if (!clean) throw new HttpError(400, "Endereço da internet inválido");
+            patch.menu.publicUrl = clean;
+          }
           const s = store.updateSettings(patch);
+          store.pruneMedia();
           hub.broadcast({ type: "settings" });
           send(res, 200, s);
           return true;
         }
+      }
+
+      // fotos do cardápio digital (banner e pratos) — já chegam reduzidas pelo navegador
+      if (p === "/api/media" && method === "POST") {
+        const body = parse(
+          z.object({
+            dataUrl: z
+              .string()
+              .max(5_600_000)
+              .regex(/^data:image\/(png|jpeg|webp);base64,/, "use JPG, PNG ou WebP"),
+          }),
+          await readBody(req, 6_000_000),
+        );
+        const data = Buffer.from(body.dataUrl.slice(body.dataUrl.indexOf(",") + 1), "base64");
+        const f = store.putMedia(data);
+        send(res, 201, { id: f.id });
+        return true;
+      }
+
+      // o site do cardápio num .zip, para publicar na internet
+      if (p === "/api/menu/site.zip" && method === "GET") {
+        const s = menuSettings(store);
+        const files: { name: string; data: Buffer }[] = [];
+        const added = new Map<string, string>();
+        const img = (id: string) => {
+          const known = added.get(id);
+          if (known) return known;
+          const f = store.getMedia(id);
+          if (!f) return "";
+          const name = `img/${id}.${LOGO_EXT[f.mime] ?? "jpg"}`;
+          added.set(id, name);
+          files.push({ name, data: f.data });
+          return name;
+        };
+        const logo = store.getLogo();
+        let logoName: string | undefined;
+        if (logo) {
+          logoName = `img/logo.${LOGO_EXT[logo.mime] ?? "png"}`;
+          files.push({ name: logoName, data: logo.data });
+        }
+        const fontFile = menuFontFile();
+        if (fontFile) files.push({ name: "fonte.woff2", data: fs.readFileSync(fontFile) });
+        const base = cleanPublicUrl(s.menu.publicUrl);
+        const html = renderMenuPage(
+          { ...s, menu: { ...s.menu, enabled: true } },
+          {
+            img,
+            logo: logoName,
+            font: fontFile ? "fonte.woff2" : undefined,
+            shareImage: base && s.menu.banner ? `${base}/${img(s.menu.banner)}` : undefined,
+          },
+        );
+        files.unshift({ name: "index.html", data: Buffer.from(html, "utf8") });
+        const zip = makeZip(files);
+        res.writeHead(200, {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="cardapio-${slugify(s.storeName)}.zip"`,
+          "Content-Length": zip.length,
+          "Cache-Control": "no-store",
+        });
+        res.end(zip);
+        return true;
       }
 
       if (p === "/api/pin" && method === "PUT") {

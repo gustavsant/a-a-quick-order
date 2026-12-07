@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AbertasRouteImport } from './routes/abertas'
+import { Route as CardapioQrRouteImport } from './routes/cardapio-qr'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as HistoricoRouteImport } from './routes/historico'
@@ -25,6 +26,11 @@ const IndexRoute = IndexRouteImport.update({
 const AbertasRoute = AbertasRouteImport.update({
   id: '/abertas',
   path: '/abertas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CardapioQrRoute = CardapioQrRouteImport.update({
+  id: '/cardapio-qr',
+  path: '/cardapio-qr',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConfiguracoesRoute = ConfiguracoesRouteImport.update({
@@ -56,6 +62,7 @@ const ImprimirIdRoute = ImprimirIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/abertas': typeof AbertasRoute
+  '/cardapio-qr': typeof CardapioQrRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
@@ -65,6 +72,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/abertas': typeof AbertasRoute
+  '/cardapio-qr': typeof CardapioQrRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
@@ -75,6 +83,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/abertas': typeof AbertasRoute
+  '/cardapio-qr': typeof CardapioQrRoute
   '/configuracoes': typeof ConfiguracoesRoute
   '/dashboard': typeof DashboardRoute
   '/historico': typeof HistoricoRoute
@@ -86,6 +95,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/abertas'
+    | '/cardapio-qr'
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
@@ -95,6 +105,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/abertas'
+    | '/cardapio-qr'
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
@@ -104,6 +115,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/abertas'
+    | '/cardapio-qr'
     | '/configuracoes'
     | '/dashboard'
     | '/historico'
@@ -114,6 +126,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AbertasRoute: typeof AbertasRoute
+  CardapioQrRoute: typeof CardapioQrRoute
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   DashboardRoute: typeof DashboardRoute
   HistoricoRoute: typeof HistoricoRoute
@@ -135,6 +148,13 @@ declare module '@tanstack/react-router' {
       path: '/abertas'
       fullPath: '/abertas'
       preLoaderRoute: typeof AbertasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cardapio-qr': {
+      id: '/cardapio-qr'
+      path: '/cardapio-qr'
+      fullPath: '/cardapio-qr'
+      preLoaderRoute: typeof CardapioQrRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/configuracoes': {
@@ -178,6 +198,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AbertasRoute: AbertasRoute,
+  CardapioQrRoute: CardapioQrRoute,
   ConfiguracoesRoute: ConfiguracoesRoute,
   DashboardRoute: DashboardRoute,
   HistoricoRoute: HistoricoRoute,
