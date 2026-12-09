@@ -25,7 +25,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.8.0";
+export const VERSION = "2.9.0";
 
 export interface AppContext {
   store: Store;
@@ -183,6 +183,9 @@ const menuSchema = z
       .record(z.string().max(60), z.string().max(60))
       .refine((r) => Object.keys(r).length <= 200, "categorias demais"),
     categoryOrder: z.array(z.string().max(60)).max(200),
+    categoryPhotos: z
+      .record(z.string().max(60), mediaId)
+      .refine((r) => Object.keys(r).length <= 200, "categorias demais"),
     publicUrl: z.string().max(300).nullable(),
     wifiName: z.string().max(64).nullable(),
     wifiPassword: z.string().max(64).nullable(),
@@ -324,9 +327,12 @@ function device(req: IncomingMessage, url: URL) {
 function menuSettings(store: Store): Settings {
   const s = store.getSettings();
   const has = (id?: string) => !!id && store.hasMedia(id);
+  const categoryPhotos = Object.fromEntries(
+    Object.entries(s.menu.categoryPhotos ?? {}).filter(([, id]) => has(id)),
+  );
   return {
     ...s,
-    menu: has(s.menu.banner) ? s.menu : { ...s.menu, banner: undefined },
+    menu: { ...s.menu, banner: has(s.menu.banner) ? s.menu.banner : undefined, categoryPhotos },
     products: s.products.map((p) => (p.photo && !has(p.photo) ? { ...p, photo: undefined } : p)),
   };
 }

@@ -151,14 +151,24 @@ livre** aparecem pelo nome digitado.
 
 Uma página com o cardápio para o cliente abrir no celular pelo QR code: o **banner**, o **logo**, o
 nome do restaurante e, logo abaixo, **todos os pratos** com foto, descrição e preço, separados por
-categoria. Tem busca, abas das categorias que acompanham a rolagem e botão **PT / EN** (abre em
-inglês sozinho no celular de quem usa o aparelho em inglês). Tocando no prato, a foto abre grande.
+categoria. Tocando no prato, a foto abre grande. Tem busca e botão **PT / EN** (abre em inglês
+sozinho no celular de quem usa o aparelho em inglês).
+
+- **Categorias sempre à mão:** a barra com as abas das categorias **fica presa no topo** enquanto o
+  cliente rola; a aba da vez se destaca e acompanha a rolagem. O botão de quadradinhos ao lado
+  abre **todas as categorias** de uma vez, em quadros com foto e quantidade de itens.
+- **Capa da categoria (opcional):** uma foto larga no começo da categoria, com o nome por cima.
+  Sem capa, a categoria mostra o nome grande com a quantidade de itens.
+- **Preço em destaque:** o valor aparece grande, com o "R$" menor ao lado.
+- **Animações:** o topo entra suave, os pratos aparecem conforme o cliente rola e as janelas
+  sobem de baixo. Quem liga "reduzir movimento" no celular vê tudo parado. O botão **voltar** do
+  celular fecha a janela aberta, sem sair do cardápio.
 
 Tudo é configurado no próprio sistema:
 
 - **Configurações → Cardápio digital**: liga/desliga, QR code, banner, logo, frase e informações
-  (horário, formas de pagamento), ordem e nome em inglês das categorias, Wi-Fi dos clientes e a
-  publicação na internet. Ao lado aparece a prévia de como fica no celular.
+  (horário, formas de pagamento), ordem, capa e nome em inglês das categorias, Wi-Fi dos clientes e
+  a publicação na internet. Ao lado aparece a prévia de como fica no celular.
 - **Configurações → Cardápio**: em cada prato, **Foto e descrição** (em português e inglês) e a
   opção **Aparece no cardápio digital**. Nomes e preços são os mesmos das comandas: mudou lá, muda
   no cardápio na hora. Itens de preço livre não aparecem.
@@ -192,7 +202,7 @@ celular no Wi-Fi sozinho. Imprima na impressora comum (não na térmica), em tam
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.8.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.9.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em

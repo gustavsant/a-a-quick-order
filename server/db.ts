@@ -441,11 +441,12 @@ export class Store {
     return row && { id: row.id, mime: row.mime, data: Buffer.from(row.data) };
   }
 
-  /** Imagens usadas hoje: o banner e as fotos dos pratos. */
+  /** Imagens usadas hoje: o banner, as capas das categorias e as fotos dos pratos. */
   usedMediaIds(): Set<string> {
     const s = this.storedSettings();
     const ids = new Set<string>();
     if (s.menu.banner) ids.add(s.menu.banner);
+    for (const id of Object.values(s.menu.categoryPhotos ?? {})) if (id) ids.add(id);
     for (const p of s.products) if (p.photo) ids.add(p.photo);
     return ids;
   }

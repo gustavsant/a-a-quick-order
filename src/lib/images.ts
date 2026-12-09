@@ -1,14 +1,17 @@
 /**
- * Fotos do cardápio digital (banner e pratos). São reduzidas aqui no
+ * Fotos do cardápio digital (banner, capas das categorias e pratos). São reduzidas aqui no
  * navegador e enviadas em JPG — o servidor só guarda. Assim uma foto de
  * 5 MB do celular vira ~150 KB e o cardápio abre rápido no 4G do cliente.
  */
 import { api } from "./api";
 
-export type MenuImageKind = "banner" | "photo";
+export type MenuImageKind = "banner" | "cover" | "photo";
 
-/** largura máxima de cada tipo (o banner ocupa a tela toda; o prato, no máximo meia tela) */
-const MAX_SIDE: Record<MenuImageKind, number> = { banner: 1600, photo: 900 };
+/**
+ * Tamanho máximo de cada tipo: o banner ocupa a tela toda; a capa da categoria,
+ * a largura da lista; o prato, no máximo meia tela.
+ */
+const MAX_SIDE: Record<MenuImageKind, number> = { banner: 1600, cover: 1400, photo: 900 };
 
 function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -33,7 +36,7 @@ export async function prepareMenuImage(file: File, kind: MenuImageKind): Promise
   const w0 = img.naturalWidth;
   const h0 = img.naturalHeight;
   if (!w0 || !h0) throw new Error("Não consegui abrir esta imagem. Use uma foto JPG ou PNG.");
-  // banner: limita a largura; prato: limita o lado maior
+  // banner: limita a largura; capa e prato: limitam o lado maior
   const side = kind === "banner" ? w0 : Math.max(w0, h0);
   const scale = Math.min(1, MAX_SIDE[kind] / side);
   const w = Math.max(1, Math.round(w0 * scale));

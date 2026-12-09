@@ -187,6 +187,8 @@ export interface DigitalMenu {
   categoriesEn: Record<string, string>;
   /** ordem das categorias na página (as que não estão aqui vão no fim) */
   categoryOrder: string[];
+  /** foto de capa de cada categoria (chave = nome da categoria; valor = id da imagem) */
+  categoryPhotos: Record<string, string>;
   /** endereço do cardápio publicado na internet (o QR code aponta para ele) */
   publicUrl?: string;
   /** Wi-Fi dos clientes, impresso no cartão com o QR code */
@@ -200,6 +202,7 @@ export const DEFAULT_MENU: DigitalMenu = {
   info: "",
   categoriesEn: {},
   categoryOrder: [],
+  categoryPhotos: {},
 };
 
 export interface LogoRaster {

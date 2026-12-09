@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
+  Camera,
   Copy,
   Download,
   ExternalLink,
@@ -13,6 +14,7 @@ import {
   Save,
   ShieldAlert,
   Trash2,
+  X,
 } from "lucide-react";
 import { renderSVG } from "uqr";
 import { toast } from "sonner";
@@ -521,7 +523,7 @@ function CategoriesCard({ form, set }: CardProps) {
   return (
     <Section
       title="Categorias"
-      desc="A ordem em que aparecem no cardápio e o nome de cada uma em inglês."
+      desc="A ordem em que aparecem no cardápio, uma foto de capa (opcional) e o nome de cada uma em inglês."
     >
       {cats.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -536,57 +538,162 @@ function CategoriesCard({ form, set }: CardProps) {
           .
         </p>
       ) : (
-        <ol className="divide-y">
-          {cats.map((c, i) => {
-            const label = c || "Sem categoria";
-            const n = count(c);
-            return (
-              <li key={c || "__none"} className="flex items-center gap-2 py-2">
-                <div className="flex shrink-0">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-9 w-8"
-                    onClick={() => move(i, -1)}
-                    disabled={i === 0}
-                    aria-label={`Subir ${label}`}
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-9 w-8"
-                    onClick={() => move(i, 1)}
-                    disabled={i === cats.length - 1}
-                    aria-label={`Descer ${label}`}
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium leading-tight break-words">{label}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {n} {n === 1 ? "item" : "itens"}
+        <>
+          <ol className="divide-y">
+            {cats.map((c, i) => {
+              const label = c || "Sem categoria";
+              const n = count(c);
+              return (
+                <li
+                  key={c || "__none"}
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1.5 py-2.5"
+                >
+                  <div className="flex shrink-0">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-8"
+                      onClick={() => move(i, -1)}
+                      disabled={i === 0}
+                      aria-label={`Subir ${label}`}
+                    >
+                      <ArrowUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-8"
+                      onClick={() => move(i, 1)}
+                      disabled={i === cats.length - 1}
+                      aria-label={`Descer ${label}`}
+                    >
+                      <ArrowDown className="h-4 w-4" />
+                    </Button>
                   </div>
-                </div>
-                <Input
-                  className="h-9 w-36 sm:w-52"
-                  aria-label={`${label} em inglês`}
-                  placeholder={c ? (guessCategoryEn(c) ?? "Nome em inglês") : "Other"}
-                  value={c ? (form.categoriesEn[c] ?? "") : ""}
-                  disabled={!c}
-                  maxLength={60}
-                  onChange={(e) =>
-                    set("categoriesEn", { ...form.categoriesEn, [c]: e.target.value })
-                  }
-                />
-              </li>
-            );
-          })}
-        </ol>
+                  <CategoryPhoto category={c} label={label} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium leading-tight break-words">{label}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {n} {n === 1 ? "item" : "itens"}
+                    </div>
+                  </div>
+                  {/* no celular o nome em inglês vai para a linha de baixo, alinhado ao nome */}
+                  <div className="basis-full pl-[8.875rem] sm:basis-auto sm:pl-0">
+                    <Input
+                      className="h-9 w-full sm:w-52"
+                      aria-label={`${label} em inglês`}
+                      placeholder={c ? (guessCategoryEn(c) ?? "Nome em inglês") : "Other"}
+                      value={c ? (form.categoriesEn[c] ?? "") : ""}
+                      disabled={!c}
+                      maxLength={60}
+                      onChange={(e) =>
+                        set("categoriesEn", { ...form.categoriesEn, [c]: e.target.value })
+                      }
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="text-xs text-muted-foreground mt-2">
+            A foto de capa aparece no começo da categoria e na lista de categorias do cardápio. Use
+            uma foto deitada (horizontal). Ela é salva na hora; sem foto, a categoria mostra só o
+            nome.
+          </p>
+        </>
       )}
     </Section>
+  );
+}
+
+/** Foto de capa de uma categoria: envia, troca ou remove (salva na hora, como o banner). */
+function CategoryPhoto({ category, label }: { category: string; label: string }) {
+  const settings = useSettings();
+  const save = useSaveSettings();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const id = settings.menu.categoryPhotos?.[category];
+
+  /** grava a foto desta categoria (undefined = tira) e esquece as de categorias que não existem mais */
+  async function put(next: string | undefined) {
+    const known = new Set(settings.products.map((p) => p.category?.trim() ?? ""));
+    const photos: Record<string, string> = {};
+    for (const [k, v] of Object.entries(settings.menu.categoryPhotos ?? {})) {
+      if (k !== category && known.has(k)) photos[k] = v;
+    }
+    if (next) photos[category] = next;
+    await save({ menu: { categoryPhotos: photos } });
+  }
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      await put(await uploadMenuImage(file, "cover"));
+      toast.success(`Capa de ${label} atualizada`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await put(undefined);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="relative shrink-0 mr-1.5">
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={busy}
+        aria-label={id ? `Trocar capa de ${label}` : `Enviar capa de ${label}`}
+        title={id ? "Trocar a foto de capa" : "Enviar foto de capa"}
+        className="relative h-11 w-14 rounded-sm overflow-hidden border border-dashed bg-background flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+      >
+        {id ? (
+          <img
+            src={menuImageUrl(id)}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <Camera className="h-4 w-4" />
+        )}
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center bg-black/40">
+            <Loader2 className="h-4 w-4 animate-spin text-white" />
+          </span>
+        )}
+      </button>
+      {id && !busy && (
+        <button
+          type="button"
+          onClick={remove}
+          aria-label={`Remover capa de ${label}`}
+          title="Remover a foto de capa"
+          className="absolute -top-2 -right-2 h-6 w-6 rounded-full border bg-background shadow-sm flex items-center justify-center text-destructive hover:bg-destructive hover:text-white transition-colors"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/*"
+        className="hidden"
+        onChange={(e) => onFile(e.target.files?.[0])}
+      />
+    </div>
   );
 }
 
