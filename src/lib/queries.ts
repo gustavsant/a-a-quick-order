@@ -17,6 +17,7 @@ import type {
   Settings,
   SettingsPatch,
   Stats,
+  TipsGroup,
   TipsReport,
 } from "./types";
 import { printKey, trackPrint } from "./sync";
@@ -113,11 +114,11 @@ export function useInsights(from: string, to: string) {
   });
 }
 
-/** Gorjetas entre dois meses ("2026-01"); atualiza junto com as estatísticas. */
-export function useTips(from: string, to: string) {
+/** Gorjetas entre duas datas (YYYY-MM-DD), por dia, semana ou mês; atualiza junto com as estatísticas. */
+export function useTips(from: string, to: string, group: TipsGroup) {
   return useQuery({
-    queryKey: ["stats", "tips", from, to],
-    queryFn: () => api<TipsReport>(`/api/tips?from=${from}&to=${to}`),
+    queryKey: ["stats", "tips", from, to, group],
+    queryFn: () => api<TipsReport>(`/api/tips?from=${from}&to=${to}&group=${group}`),
     placeholderData: keepPreviousData,
   });
 }
@@ -297,6 +298,16 @@ export function useOrderActions() {
       return r;
     },
     reopen: (id: string) => simple(`/api/orders/${id}/reopen`, "POST"),
+    /** marca se o cliente pagou a taxa de serviço (0 = não pagou) em contas já pagas */
+    markService: async (ids: string[], serviceRate: number) => {
+      const r = await api<{ orders: Order[] }>("/api/tips/mark", {
+        method: "POST",
+        body: { ids, serviceRate },
+      });
+      for (const o of r.orders) qc.setQueryData(["order", o.id], o);
+      refresh();
+      return r.orders;
+    },
     remove: async (id: string) => {
       await api(`/api/orders/${id}`, { method: "DELETE" });
       qc.removeQueries({ queryKey: ["order", id] });

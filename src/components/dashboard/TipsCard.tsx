@@ -1,66 +1,101 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { HandCoins, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { formatBRL, monthKey } from "@/lib/format";
-import { useTips } from "@/lib/queries";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { errorMessage } from "@/lib/api";
+import { formatBRL, localDateKey } from "@/lib/format";
+import { useOrderActions, useSettings, useTips } from "@/lib/queries";
+import type { TipsBucket, TipsGroup, UnmarkedOrder } from "@/lib/types";
 
-/** "2026-12" → "Dezembro de 2026" (ou "dez. 2026" no formato curto). */
-function monthLabel(k: string, short = false) {
-  const [y, m] = k.split("-").map(Number);
-  const d = new Date(y, m - 1, 1);
-  if (short) {
-    const mon = d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
-    return `${mon}/${y}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const pct = (n: number) => `${String(n).replace(".", ",")}%`;
+
+function parseDay(k: string) {
+  const [y, m, d] = k.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+function addDays(k: string, n: number) {
+  const d = parseDay(k);
+  d.setDate(d.getDate() + n);
+  return localDateKey(d);
+}
+const daysBetween = (a: string, b: string) =>
+  Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000) + 1;
+/** "08/12" */
+const dm = (k: string) => `${k.slice(8, 10)}/${k.slice(5, 7)}`;
+
+function bucketLabel(b: TipsBucket, group: TipsGroup) {
+  const d = parseDay(b.start);
+  if (group === "day") {
+    const wd = d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+    return `${wd.charAt(0).toUpperCase() + wd.slice(1)}, ${dm(b.start)}`;
   }
+  if (group === "week") return b.start === b.end ? dm(b.start) : `${dm(b.start)} a ${dm(b.end)}`;
   const s = d.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function addMonths(k: string, n: number) {
-  const [y, m] = k.split("-").map(Number);
-  return monthKey(new Date(y, m - 1 + n, 1));
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const GROUPS: { value: TipsGroup; label: string; title: string }[] = [
+  { value: "day", label: "Dia", title: "Por dia" },
+  { value: "week", label: "Semana", title: "Por semana" },
+  { value: "month", label: "Mês", title: "Por mês" },
+];
+/** acima disso, "por dia" vira uma lista longa demais */
+const MAX_DAYS_BY_DAY = 92;
 
 /**
- * Gorjetas: soma da taxa de serviço de quem aceitou pagar, num período
- * escolhido por mês, com o detalhe mês a mês.
+ * Gorjetas: soma da taxa de serviço de quem pagou, num período, somada por
+ * dia, semana ou mês. Contas antigas sem registro podem ser marcadas aqui.
  */
 export function TipsCard() {
-  const cur = monthKey();
-  const [from, setFrom] = useState(cur);
-  const [to, setTo] = useState(cur);
-  const { data, isFetching } = useTips(from, to);
+  const today = localDateKey();
+  const monday = addDays(today, -((parseDay(today).getDay() + 6) % 7));
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const lastMonthEnd = addDays(monthStart, -1);
+  const lastMonthStart = `${lastMonthEnd.slice(0, 7)}-01`;
+  const threeMonthsStart = (() => {
+    const d = parseDay(monthStart);
+    return localDateKey(new Date(d.getFullYear(), d.getMonth() - 2, 1));
+  })();
 
-  const presets = [
-    { label: "Este mês", from: cur, to: cur },
-    { label: "Mês passado", from: addMonths(cur, -1), to: addMonths(cur, -1) },
-    { label: "Últimos 3 meses", from: addMonths(cur, -2), to: cur },
-    { label: "Este ano", from: `${cur.slice(0, 4)}-01`, to: cur },
+  const presets: { label: string; from: string; to: string; group: TipsGroup }[] = [
+    { label: "Hoje", from: today, to: today, group: "day" },
+    { label: "Esta semana", from: monday, to: today, group: "day" },
+    { label: "Este mês", from: monthStart, to: today, group: "week" },
+    { label: "Mês passado", from: lastMonthStart, to: lastMonthEnd, group: "week" },
+    { label: "Últimos 3 meses", from: threeMonthsStart, to: today, group: "month" },
+    { label: "Este ano", from: `${today.slice(0, 4)}-01-01`, to: today, group: "month" },
   ];
 
-  // meses para escolher: desde a primeira conta paga (ou 12 meses), do mais novo ao mais antigo
-  const options = useMemo(() => {
-    const first = [data?.firstMonth ?? cur, addMonths(cur, -11), from, to].sort()[0];
-    const list: string[] = [];
-    for (let k = cur; k >= first && list.length < 240; k = addMonths(k, -1)) list.push(k);
-    return list;
-  }, [data?.firstMonth, cur, from, to]);
+  const [from, setFrom] = useState(monthStart);
+  const [to, setTo] = useState(today);
+  const [group, setGroup] = useState<TipsGroup>("week");
+  const [marking, setMarking] = useState(false);
+  const span = daysBetween(from, to);
+  const effGroup: TipsGroup = group === "day" && span > MAX_DAYS_BY_DAY ? "week" : group;
+  const { data, isFetching } = useTips(from, to, effGroup);
 
   const total = (data?.accepted ?? 0) + (data?.declined ?? 0);
   const rate = total ? Math.round(((data?.accepted ?? 0) / total) * 100) : 0;
-  const period =
-    from === to ? monthLabel(from) : `${monthLabel(from, true)} a ${monthLabel(to, true)}`;
+  const preset = presets.find((p) => p.from === from && p.to === to);
+  const period = preset
+    ? preset.label
+    : from === to
+      ? dm(from)
+      : `${dm(from)}/${from.slice(2, 4)} a ${dm(to)}/${to.slice(2, 4)}`;
+  // a lista segue o que já chegou do servidor (troca junto com os números)
+  const shown: TipsGroup = data?.group ?? effGroup;
+  const groupTitle = GROUPS.find((g) => g.value === shown)!.title;
 
   return (
     <Card
@@ -74,61 +109,52 @@ export function TipsCard() {
             <HandCoins className="h-5 w-5 text-[color:var(--gold)]" /> Gorjetas
           </CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
-            Taxa de serviço de quem aceitou pagar, no mês em que a conta foi paga.
+            Taxa de serviço de quem pagou, no dia em que a conta foi paga.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2 w-full lg:w-auto">
           <div>
-            <Label className="text-xs text-muted-foreground">De</Label>
-            <Select
+            <Label htmlFor="tips-from" className="text-xs text-muted-foreground">
+              De
+            </Label>
+            <Input
+              id="tips-from"
+              type="date"
+              className="h-10 mt-1 lg:w-44"
+              aria-label="Gorjetas de"
               value={from}
-              onValueChange={(v) => {
+              max={today}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
                 setFrom(v);
                 if (v > to) setTo(v);
               }}
-            >
-              <SelectTrigger className="h-10 mt-1 lg:w-48" aria-label="Gorjetas de">
-                <SelectValue>
-                  <MonthValue k={from} />
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {monthLabel(k)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </div>
           <div>
-            <Label className="text-xs text-muted-foreground">Até</Label>
-            <Select
+            <Label htmlFor="tips-to" className="text-xs text-muted-foreground">
+              Até
+            </Label>
+            <Input
+              id="tips-to"
+              type="date"
+              className="h-10 mt-1 lg:w-44"
+              aria-label="Gorjetas até"
               value={to}
-              onValueChange={(v) => {
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
                 setTo(v);
                 if (v < from) setFrom(v);
               }}
-            >
-              <SelectTrigger className="h-10 mt-1 lg:w-48" aria-label="Gorjetas até">
-                <SelectValue>
-                  <MonthValue k={to} />
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {monthLabel(k)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            />
           </div>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {presets.map((p) => {
             const active = p.from === from && p.to === to;
             return (
@@ -141,12 +167,39 @@ export function TipsCard() {
                 onClick={() => {
                   setFrom(p.from);
                   setTo(p.to);
+                  setGroup(p.group);
                 }}
               >
                 {p.label}
               </Button>
             );
           })}
+          <div
+            role="radiogroup"
+            aria-label="Somar gorjetas por"
+            className="flex items-center gap-1 lg:ml-auto"
+          >
+            <span className="text-xs text-muted-foreground mr-1">Somar por</span>
+            <div className="flex border border-border rounded-sm overflow-hidden">
+              {GROUPS.map((g) => {
+                const disabled = g.value === "day" && span > MAX_DAYS_BY_DAY;
+                return (
+                  <button
+                    key={g.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={effGroup === g.value}
+                    disabled={disabled}
+                    title={disabled ? "Período longo demais para somar por dia" : undefined}
+                    onClick={() => setGroup(g.value)}
+                    className={`h-8 px-3 text-xs font-medium transition-colors disabled:opacity-40 ${effGroup === g.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {g.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4">
@@ -166,15 +219,15 @@ export function TipsCard() {
             </div>
             <div className="text-sm text-white/75">
               {total
-                ? `${plural(data?.accepted ?? 0, "conta aceitou", "contas aceitaram")} de ${plural(total, "paga", "pagas")} (${rate}%)`
+                ? `${plural(data?.accepted ?? 0, "conta pagou", "contas pagaram")} a taxa, de ${plural(total, "paga", "pagas")} (${rate}%)`
                 : "Nenhuma conta paga no período"}
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Mini label="Aceitaram" value={String(data?.accepted ?? 0)} sub="pagaram a taxa" />
-            <Mini label="Recusaram" value={String(data?.declined ?? 0)} sub="fecharam sem taxa" />
-            <Mini label="Consumo base" value={formatBRL(data?.base ?? 0)} sub="de quem aceitou" />
+            <Mini label="Pagaram" value={String(data?.accepted ?? 0)} sub="com a taxa" />
+            <Mini label="Não pagaram" value={String(data?.declined ?? 0)} sub="fecharam sem taxa" />
+            <Mini label="Consumo base" value={formatBRL(data?.base ?? 0)} sub="de quem pagou" />
             <Mini
               label="Média por conta"
               value={formatBRL(data?.accepted ? (data.tips ?? 0) / data.accepted : 0)}
@@ -204,32 +257,50 @@ export function TipsCard() {
           </div>
         </div>
 
-        {data && data.byMonth.length > 1 && (
+        {!!data?.unknown && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-sm border border-[color:var(--warning)]/60 bg-[color:var(--warning)]/10 px-3 py-2.5 text-sm">
+            <span>
+              <strong>
+                {plural(data.unknown, "conta paga", "contas pagas")} sem registro da taxa
+              </strong>{" "}
+              neste período (de antes de o sistema guardar isso). Marque quais pagaram os 10% para
+              entrarem na soma.
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setMarking(true)}>
+              Marcar contas
+            </Button>
+          </div>
+        )}
+
+        {data && data.buckets.length > 1 && (
           <div>
             <div className="flex items-center gap-3 mb-1">
-              <span className="eyebrow">Mês a mês</span>
+              <span className="eyebrow">{groupTitle}</span>
               <span className="h-px flex-1 bg-border" />
             </div>
-            <ul className="divide-y divide-border" aria-label="Gorjetas mês a mês">
-              {data.byMonth.map((m) => (
-                <li key={m.month} className="py-2.5 flex items-center justify-between gap-3">
+            <ul
+              className="divide-y divide-border"
+              aria-label={`Gorjetas ${groupTitle.toLowerCase()}`}
+            >
+              {data.buckets.map((b) => (
+                <li key={b.key} className="py-2.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-medium">{monthLabel(m.month)}</div>
+                    <div className="font-medium">{bucketLabel(b, shown)}</div>
                     <div className="text-xs text-muted-foreground">
-                      {m.accepted + m.declined
-                        ? `${plural(m.accepted, "aceitou", "aceitaram")} · ${plural(m.declined, "recusou", "recusaram")}`
+                      {b.accepted + b.declined
+                        ? `${plural(b.accepted, "pagou", "pagaram")} · ${plural(b.declined, "não pagou", "não pagaram")}`
                         : "Sem contas pagas"}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
                     <div
-                      className={`font-display text-xl tabular-nums ${m.tips ? "text-primary" : "text-muted-foreground"}`}
+                      className={`font-display text-xl tabular-nums ${b.tips ? "text-primary" : "text-muted-foreground"}`}
                     >
-                      {formatBRL(m.tips)}
+                      {formatBRL(b.tips)}
                     </div>
-                    {m.base > 0 && (
+                    {b.base > 0 && (
                       <div className="text-[11px] text-muted-foreground tabular-nums">
-                        sobre {formatBRL(m.base)}
+                        sobre {formatBRL(b.base)}
                       </div>
                     )}
                   </div>
@@ -242,26 +313,118 @@ export function TipsCard() {
             </ul>
           </div>
         )}
-
-        {!!data?.unknown && (
-          <p className="text-xs text-muted-foreground">
-            {plural(data.unknown, "conta paga", "contas pagas")} antes de existir a taxa de serviço
-            no sistema não {data.unknown === 1 ? "entra" : "entram"} nessa conta.
-          </p>
-        )}
       </CardContent>
+      <MarkDialog
+        open={marking}
+        onOpenChange={setMarking}
+        orders={data?.unmarked ?? []}
+        more={(data?.unknown ?? 0) - (data?.unmarked.length ?? 0)}
+      />
     </Card>
   );
 }
 
-/** No celular o mês vai curto ("Dez/2026") para caber no seletor. */
-function MonthValue({ k }: { k: string }) {
-  const short = monthLabel(k, true);
+/** Contas antigas sem registro: marcar uma a uma ou todas de uma vez. */
+function MarkDialog({
+  open,
+  onOpenChange,
+  orders,
+  more,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  orders: UnmarkedOrder[];
+  more: number;
+}) {
+  const settings = useSettings();
+  const actions = useOrderActions();
+  const [busy, setBusy] = useState(false);
+  const rate = settings.serviceRate || 10;
+
+  async function mark(ids: string[], withFee: boolean) {
+    if (!ids.length) return;
+    setBusy(true);
+    try {
+      await actions.markService(ids, withFee ? rate : 0);
+      if (ids.length > 1)
+        toast.success(
+          `${plural(ids.length, "conta marcada", "contas marcadas")} como ${withFee ? `pagas com ${pct(rate)}` : "sem taxa"}`,
+        );
+      if (ids.length >= orders.length && more <= 0) onOpenChange(false);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const all = orders.map((o) => o.id);
   return (
-    <>
-      <span className="lg:hidden">{short.charAt(0).toUpperCase() + short.slice(1)}</span>
-      <span className="hidden lg:inline">{monthLabel(k)}</span>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl">Contas sem registro da taxa</DialogTitle>
+          <DialogDescription>
+            Marque se o cliente pagou os {pct(rate)} de serviço. Dá para mudar depois na própria
+            comanda.
+          </DialogDescription>
+        </DialogHeader>
+        {orders.length ? (
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={() => mark(all, true)}>
+                Todas pagaram {pct(rate)}
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => mark(all, false)}>
+                Nenhuma pagou
+              </Button>
+            </div>
+            <ul className="divide-y divide-border max-h-[50vh] overflow-y-auto -mx-1 px-1">
+              {orders.map((o) => (
+                <li key={o.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">
+                      #{o.number}
+                      {o.customerName ? ` · ${o.customerName}` : ""}
+                    </div>
+                    <div className="text-xs text-muted-foreground tabular-nums">
+                      {new Date(o.paidAt).toLocaleDateString("pt-BR")} · {formatBRL(o.total)} · taxa{" "}
+                      {formatBRL(Math.round(o.total * rate) / 100)}
+                    </div>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => mark([o.id], true)}
+                      aria-label={`Comanda #${o.number} pagou a taxa`}
+                    >
+                      Pagou
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => mark([o.id], false)}
+                      aria-label={`Comanda #${o.number} não pagou a taxa`}
+                    >
+                      Não
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {more > 0 && (
+              <p className="text-xs text-muted-foreground">
+                E mais {more}: elas aparecem aqui depois que estas forem marcadas.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground py-4">Todas as contas foram marcadas.</p>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

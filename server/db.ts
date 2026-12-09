@@ -28,7 +28,8 @@ import {
   type InsightsSummary,
   type ProductInsight,
   type Stats,
-  type TipsMonth,
+  type TipsBucket,
+  type TipsGroup,
   type TipsReport,
   PAYMENT_LABELS,
 } from "../src/lib/types";
@@ -850,72 +851,140 @@ export class Store {
     return Number(this.stmt("DELETE FROM orders WHERE id = ?").run(id).changes) > 0;
   }
 
+  /**
+   * Marca se o cliente pagou a taxa de serviço em contas já pagas — inclusive
+   * as antigas, de antes de o sistema registrar a taxa. 0 = não pagou.
+   */
+  setServiceRate(ids: string[], serviceRate: number): Order[] {
+    return this.transaction(() => {
+      const rate = Math.min(Math.max(serviceRate, 0), 100);
+      const out: Order[] = [];
+      for (const id of ids) {
+        const cur = this.mustGet(id);
+        if (cur.status !== "paid") throw new InvalidError(`A comanda #${cur.number} não está paga`);
+        if (cur.serviceRate === rate) {
+          out.push(cur);
+          continue;
+        }
+        const next: Order = {
+          ...cur,
+          serviceRate: rate,
+          serviceFee: round2((cur.total * rate) / 100),
+          updatedAt: new Date().toISOString(),
+        };
+        this.writeOrder(next, false);
+        out.push(next);
+      }
+      return out;
+    });
+  }
+
   // --------------------------------------------------------------- stats
   /**
-   * Gorjetas (taxa de serviço) das contas pagas entre os meses `from` e `to`
-   * ("2026-01" a "2026-12", inclusive), mês a mês. Conta no mês em que a conta
-   * foi paga; aceitou = pagou com a taxa, recusou = fechou sem a taxa.
+   * Gorjetas (taxa de serviço) das contas pagas entre `from` e `to`
+   * (YYYY-MM-DD, inclusive), por dia, semana (segunda a domingo) ou mês.
+   * Conta no dia em que a conta foi paga; aceitou = pagou com a taxa,
+   * recusou = fechou sem a taxa.
    */
-  tips(from: string, to: string): TipsReport {
-    const [fy, fm] = from.split("-").map(Number);
-    const [ty, tm] = to.split("-").map(Number);
-    const start = new Date(fy, fm - 1, 1).getTime();
-    const end = new Date(ty, tm, 1).getTime(); // 1º dia do mês seguinte
+  tips(from: string, to: string, group: TipsGroup): TipsReport {
+    const day = (k: string) => {
+      const [y, m, d] = k.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    };
+    const start = day(from);
+    const endExcl = day(to);
+    endExcl.setDate(endExcl.getDate() + 1);
 
-    const months: TipsMonth[] = [];
-    for (let d = new Date(fy, fm - 1, 1); d.getTime() < end && months.length < 120;) {
-      months.push({ month: monthKey(d), tips: 0, accepted: 0, declined: 0, base: 0 });
-      d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    const keyOf = (d: Date): string => {
+      if (group === "day") return localDateKey(d);
+      if (group === "month") return monthKey(d);
+      const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+      return localDateKey(mon);
+    };
+    const buckets: TipsBucket[] = [];
+    const byKey = new Map<string, TipsBucket>();
+    for (let d = new Date(start); d < endExcl && buckets.length < 400; d.setDate(d.getDate() + 1)) {
+      const k = keyOf(d);
+      let b = byKey.get(k);
+      if (!b) {
+        b = {
+          key: k,
+          start: localDateKey(d),
+          end: localDateKey(d),
+          tips: 0,
+          accepted: 0,
+          declined: 0,
+          base: 0,
+        };
+        byKey.set(k, b);
+        buckets.push(b);
+      }
+      b.end = localDateKey(d);
     }
-    const byMonth = new Map(months.map((m) => [m.month, m]));
     const pay = new Map<PaymentMethod | null, { tips: number; count: number }>();
     let unknown = 0;
+    const unmarked: TipsReport["unmarked"] = [];
 
     const rows = this.stmt(
-      `SELECT paid_ts AS ts, total, payment_method AS m,
+      `SELECT id, number, paid_ts AS ts, total, payment_method AS m,
+              json_extract(data, '$.customerName') AS customer,
               json_extract(data, '$.serviceRate') AS rate, json_extract(data, '$.serviceFee') AS fee
-         FROM orders WHERE status = 'paid' AND paid_ts >= ? AND paid_ts < ?`,
-    ).all(start, end) as {
+         FROM orders WHERE status = 'paid' AND paid_ts >= ? AND paid_ts < ?
+        ORDER BY paid_ts DESC`,
+    ).all(start.getTime(), endExcl.getTime()) as {
+      id: string;
+      number: number;
       ts: number;
       total: number;
       m: PaymentMethod | null;
+      customer: string | null;
       rate: number | null;
       fee: number | null;
     }[];
     for (const r of rows) {
-      const mo = byMonth.get(monthKey(new Date(r.ts)));
-      if (!mo) continue;
+      const b = byKey.get(keyOf(new Date(r.ts)));
+      if (!b) continue;
       if (r.rate === null) {
         unknown++; // paga antes de existir a taxa de serviço
+        if (unmarked.length < 200)
+          unmarked.push({
+            id: r.id,
+            number: r.number,
+            customerName: r.customer ?? undefined,
+            total: r.total,
+            paidAt: new Date(r.ts).toISOString(),
+          });
         continue;
       }
       const fee = r.fee ?? round2((r.total * r.rate) / 100);
       if (r.rate > 0 && fee > 0) {
-        mo.tips = round2(mo.tips + fee);
-        mo.accepted++;
-        mo.base = round2(mo.base + r.total);
+        b.tips = round2(b.tips + fee);
+        b.accepted++;
+        b.base = round2(b.base + r.total);
         const p = pay.get(r.m) ?? { tips: 0, count: 0 };
         p.tips = round2(p.tips + fee);
         p.count++;
         pay.set(r.m, p);
       } else {
-        mo.declined++;
+        b.declined++;
       }
     }
 
     const first = this.stmt(
       "SELECT MIN(paid_ts) AS ts FROM orders WHERE status = 'paid' AND paid_ts IS NOT NULL",
     ).get() as { ts: number | null };
-    const sum = (k: "tips" | "base") => round2(months.reduce((s, m) => s + m[k], 0));
+    const sum = (k: "tips" | "base") => round2(buckets.reduce((s, b) => s + b[k], 0));
     return {
       from,
       to,
-      firstMonth: first.ts ? monthKey(new Date(first.ts)) : monthKey(),
+      group,
+      firstDay: first.ts ? localDateKey(new Date(first.ts)) : localDateKey(),
       tips: sum("tips"),
       base: sum("base"),
-      accepted: months.reduce((n, m) => n + m.accepted, 0),
-      declined: months.reduce((n, m) => n + m.declined, 0),
+      accepted: buckets.reduce((n, b) => n + b.accepted, 0),
+      declined: buckets.reduce((n, b) => n + b.declined, 0),
       unknown,
+      unmarked,
       byPayment: [...pay.entries()]
         .map(([method, v]) => ({
           method,
@@ -923,7 +992,7 @@ export class Store {
           ...v,
         }))
         .sort((a, b) => b.tips - a.tips),
-      byMonth: months,
+      buckets,
     };
   }
 

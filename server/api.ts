@@ -25,7 +25,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.7.0";
+export const VERSION = "2.8.0";
 
 export interface AppContext {
   store: Store;
@@ -789,13 +789,33 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       if (p === "/api/tips" && method === "GET") {
-        // meses "YYYY-MM"; inválido ou vazio = mês atual
-        const month = (v: string | null) =>
-          v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : monthKey();
-        let from = month(url.searchParams.get("from"));
-        let to = month(url.searchParams.get("to"));
+        // datas "YYYY-MM-DD" (ou meses "YYYY-MM"); inválido ou vazio = mês atual
+        const today = localDateKey();
+        const date = (v: string | null, end: boolean) => {
+          if (v && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v)) return v;
+          const m = v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : today.slice(0, 7);
+          if (!end) return `${m}-01`;
+          const [y, mo] = m.split("-").map(Number);
+          return localDateKey(new Date(y, mo, 0));
+        };
+        let from = date(url.searchParams.get("from"), false);
+        let to = date(url.searchParams.get("to"), true);
         if (from > to) [from, to] = [to, from];
-        send(res, 200, store.tips(from, to));
+        const g = url.searchParams.get("group");
+        const group = g === "day" || g === "week" ? g : "month";
+        send(res, 200, store.tips(from, to, group));
+        return true;
+      }
+
+      // marcar se o cliente pagou a taxa de serviço (10%) em contas já pagas
+      if (p === "/api/tips/mark" && method === "POST") {
+        const body = parse(
+          z.object({ ids: z.array(z.string().min(1).max(64)).min(1).max(500), serviceRate: rate }),
+          await readBody(req),
+        );
+        const orders = store.setServiceRate(body.ids, body.serviceRate);
+        broadcastOrders(...orders.map((o) => o.id));
+        send(res, 200, { orders });
         return true;
       }
 

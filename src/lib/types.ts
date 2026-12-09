@@ -277,10 +277,15 @@ export interface Insights {
   weight: { kg: number; plates: number; revenue: number } | null;
 }
 
-/** Gorjetas (taxa de serviço) de um mês. */
-export interface TipsMonth {
-  /** "2026-12" */
-  month: string;
+export type TipsGroup = "day" | "week" | "month";
+
+/** Gorjetas (taxa de serviço) de um dia, semana ou mês. */
+export interface TipsBucket {
+  /** "2026-12-08" (dia), segunda-feira da semana, ou "2026-12" (mês) */
+  key: string;
+  /** primeiro e último dia do grupo dentro do período (YYYY-MM-DD) */
+  start: string;
+  end: string;
   /** soma das gorjetas pagas */
   tips: number;
   /** contas pagas com a taxa (aceitaram) */
@@ -291,16 +296,32 @@ export interface TipsMonth {
   base: number;
 }
 
-/** Relatório de gorjetas entre dois meses (inclusive), mês a mês. */
-export interface TipsReport extends Omit<TipsMonth, "month"> {
+/** Conta paga sem registro de taxa (paga antes de o sistema guardar isso). */
+export interface UnmarkedOrder {
+  id: string;
+  number: number;
+  customerName?: string;
+  total: number;
+  paidAt: string;
+}
+
+/** Relatório de gorjetas entre duas datas (inclusive), por dia, semana ou mês. */
+export interface TipsReport {
   from: string;
   to: string;
-  /** mês da primeira conta paga (para a lista de meses) */
-  firstMonth: string;
-  /** contas pagas antes de existir a taxa de serviço (sem registro) */
+  group: TipsGroup;
+  /** dia da primeira conta paga */
+  firstDay: string;
+  tips: number;
+  accepted: number;
+  declined: number;
+  base: number;
+  /** contas pagas sem registro da taxa, no período */
   unknown: number;
+  /** as primeiras delas, para marcar se pagaram ou não */
+  unmarked: UnmarkedOrder[];
   byPayment: { method: PaymentMethod | null; name: string; tips: number; count: number }[];
-  byMonth: TipsMonth[];
+  buckets: TipsBucket[];
 }
 
 export interface DeviceInfo {

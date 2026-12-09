@@ -491,6 +491,7 @@ function Detail({ order }: { order: Order }) {
                     <div className="font-display text-5xl lg:text-6xl tabular-nums">
                       {formatBRL(bill.total)}
                     </div>
+                    {order.status === "paid" && <ServiceToggle order={order} />}
                     <div className="hidden lg:grid gap-2 pt-5">
                       {open ? (
                         <>
@@ -906,5 +907,84 @@ function InfoDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Conta paga: marca se o cliente pagou a taxa de serviço (entra nas gorjetas).
+ * Vale também para contas antigas, de antes de o sistema registrar a taxa.
+ */
+function ServiceToggle({ order }: { order: Order }) {
+  const settings = useSettings();
+  const actions = useOrderActions();
+  const [busy, setBusy] = useState(false);
+  const rate = (order.serviceRate ?? 0) > 0 ? order.serviceRate! : settings.serviceRate || 10;
+  const unknown = order.serviceRate === undefined;
+  const paid = (order.serviceRate ?? 0) > 0;
+
+  async function mark(withFee: boolean) {
+    setBusy(true);
+    try {
+      await actions.markService([order.id], withFee ? rate : 0);
+      toast.success(
+        withFee
+          ? `Taxa de ${pct(rate)} contada nas gorjetas`
+          : "Marcada como paga sem a taxa de serviço",
+      );
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="mt-4 rounded-sm bg-white/10 px-3 py-2.5 text-sm"
+      role="group"
+      aria-label="Taxa de serviço"
+    >
+      {unknown ? (
+        <>
+          <p className="text-white/80">
+            Paga antes de o sistema registrar a taxa. O cliente pagou os {pct(rate)}?
+          </p>
+          <div className="flex gap-2 mt-2">
+            <Button
+              size="sm"
+              className="bg-gold text-sidebar hover:bg-gold/90"
+              disabled={busy}
+              onClick={() => mark(true)}
+            >
+              Pagou {pct(rate)}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-transparent text-white border-white/40 hover:bg-white/10 hover:text-white"
+              disabled={busy}
+              onClick={() => mark(false)}
+            >
+              Não pagou
+            </Button>
+          </div>
+        </>
+      ) : (
+        <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <span>
+            Cliente pagou os {pct(rate)}
+            <span className="block text-xs text-white/65">
+              {paid ? "Conta nas gorjetas" : "Não entra nas gorjetas"}
+            </span>
+          </span>
+          <Switch
+            checked={paid}
+            disabled={busy}
+            onCheckedChange={(v) => mark(v)}
+            aria-label={`Cliente pagou a taxa de serviço de ${pct(rate)}`}
+          />
+        </label>
+      )}
+    </div>
   );
 }

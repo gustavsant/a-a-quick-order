@@ -98,17 +98,26 @@ SERVICE (10%)" e os itens com o **nome em inglês** cadastrado em **Configuraç�
 
 ### Gorjetas (taxa de serviço)
 
-No **Dashboard**, o quadro **Gorjetas** soma a taxa de serviço de todos que **aceitaram pagar**
-num período, mês a mês:
+No **Dashboard**, o quadro **Gorjetas** soma a taxa de serviço (os 10%) de todos que **pagaram**
+a taxa, com totais **por dia, por semana ou por mês**:
 
-- escolha o período pelos meses (**De** / **Até**) ou pelos atalhos **Este mês**, **Mês passado**,
-  **Últimos 3 meses** e **Este ano**;
-- mostra o **total de gorjetas**, quantas contas **aceitaram** e quantas **recusaram** (fecharam
-  com a taxa desligada), a porcentagem de quem aceitou, o consumo sobre o qual a taxa foi cobrada,
-  a média por conta e quanto entrou por **PIX, cartão e espécie**;
-- com mais de um mês no período, aparece a lista **mês a mês** com o total no final.
+- escolha o período pelas datas (**De** / **Até**) ou pelos atalhos **Hoje**, **Esta semana**,
+  **Este mês**, **Mês passado**, **Últimos 3 meses** e **Este ano**;
+- em **Somar por**, escolha **Dia**, **Semana** (segunda a domingo) ou **Mês**; aparece a lista com
+  o total de cada um e o total do período no final;
+- mostra o **total de gorjetas**, quantas contas **pagaram** e quantas **não pagaram** a taxa, a
+  porcentagem de quem pagou, o consumo sobre o qual a taxa foi cobrada, a média por conta e quanto
+  entrou por **PIX, cartão e espécie**.
 
-A gorjeta conta no mês em que a conta foi **paga**. Comandas abertas, canceladas ou reabertas não
+**Marcar se o cliente pagou os 10%** — vale para qualquer comanda **paga**, nova ou antiga: abra a
+comanda (pelo **Histórico**) e use a chave **Cliente pagou os 10%**. Ligada, a taxa entra nas
+gorjetas; desligada, não entra. O total da comanda acompanha.
+
+**Contas antigas** — comandas pagas antes de o sistema guardar a taxa aparecem no quadro como
+**contas pagas sem registro da taxa**. Toque em **Marcar contas** e diga, uma a uma ou todas de uma
+vez, se pagaram ou não; a partir daí elas entram na soma.
+
+A gorjeta conta no dia em que a conta foi **paga**. Comandas abertas, canceladas ou reabertas não
 entram. Os números se atualizam sozinhos quando alguém fecha uma conta.
 
 ### Análise de vendas (Dashboard)
@@ -183,7 +192,7 @@ celular no Wi-Fi sozinho. Imprima na impressora comum (não na térmica), em tam
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.7.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.8.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em
