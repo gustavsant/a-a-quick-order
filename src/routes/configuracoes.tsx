@@ -10,6 +10,7 @@ import {
   DatabaseBackup,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AdminGate, LockButton } from "@/components/AdminGate";
 import { AppShell } from "@/components/AppShell";
 import { BillPreview, TicketPreview } from "@/components/Receipt";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AdminPasswordSettings } from "@/components/settings/AdminPassword";
 import { BackupPanel } from "@/components/settings/BackupPanel";
 import { DigitalMenuTab } from "@/components/settings/DigitalMenuPanel";
 import { ConnectionDoctor } from "@/components/settings/ConnectionDoctor";
@@ -101,12 +103,16 @@ function Configuracoes() {
             <DevicesTab />
           </TabsContent>
           <TabsContent value="backup">
-            <Section
-              title="Backup e outra instalação"
-              desc="Leve o restaurante para outro computador ou guarde uma cópia de segurança."
-            >
-              <BackupPanel />
-            </Section>
+            {/* o backup tem todas as vendas: com senha do administrador, só depois da senha */}
+            <AdminGate what="backup">
+              <Section
+                title="Backup e outra instalação"
+                desc="Leve o restaurante para outro computador ou guarde uma cópia de segurança."
+                action={<LockButton className="shrink-0" />}
+              >
+                <BackupPanel />
+              </Section>
+            </AdminGate>
           </TabsContent>
         </Tabs>
       </div>
@@ -402,6 +408,14 @@ function DevicesTab() {
         </Section>
         <Section title="PIN de acesso">
           <PinSettings />
+        </Section>
+      </div>
+      <div id="senha-admin" className="lg:col-span-2">
+        <Section
+          title="Senha do administrador"
+          desc="Protege o Dashboard (vendas e gorjetas) e o backup — até no computador do caixa."
+        >
+          <AdminPasswordSettings />
         </Section>
       </div>
       {boot?.isServer ? (

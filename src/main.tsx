@@ -18,6 +18,14 @@ const queryClient: QueryClient = new QueryClient({
       if (error instanceof ApiError && error.status === 401) {
         void queryClient.invalidateQueries({ queryKey: ["bootstrap"] });
       }
+      // acesso de administrador venceu ou a senha foi trocada: volta para a tela de senha
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        (error.data as { code?: string } | undefined)?.code === "admin"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      }
     },
   }),
   defaultOptions: {

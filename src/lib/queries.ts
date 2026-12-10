@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { toast } from "sonner";
 import { api, ApiError, errorMessage } from "./api";
 import type {
+  AdminStatus,
   BillLang,
   DeviceInfo,
   Insights,
@@ -94,6 +95,15 @@ export function useOrder(id: string | undefined) {
     queryKey: ["order", id],
     queryFn: () => api<Order>(`/api/orders/${id}`),
     enabled: !!id,
+  });
+}
+
+/** Senha do administrador: existe? Está liberada neste aparelho? (confere sempre que abre a tela) */
+export function useAdmin() {
+  return useQuery({
+    queryKey: ["admin"],
+    queryFn: () => api<AdminStatus>("/api/admin"),
+    staleTime: 0,
   });
 }
 

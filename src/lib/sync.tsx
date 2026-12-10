@@ -343,6 +343,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         case "settings":
           void qc.invalidateQueries({ queryKey: ["settings"] });
           void qc.invalidateQueries({ queryKey: ["bootstrap"] });
+          // senha do administrador criada/trocada/removida em outro aparelho
+          void qc.invalidateQueries({ queryKey: ["admin"] });
           break;
         case "print":
           onPrintEvent(ev);

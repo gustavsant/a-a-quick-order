@@ -147,6 +147,37 @@ Todo gráfico tem o botão de **tabela** no canto para ver os números exatos. O
 consumo (sem a taxa de serviço) e contam no dia em que a conta foi **paga**. Itens de **preço
 livre** aparecem pelo nome digitado.
 
+### Senha do administrador
+
+Para que só o dono (ou quem ele escolher) veja quanto o restaurante vende, crie uma **senha do
+administrador**: no Dashboard, botão **Proteger com senha**, ou em **Configurações → Aparelhos →
+Senha do administrador**.
+
+- Com a senha, o **Dashboard** (vendas, gorjetas e análises) e o **backup** (Configurações →
+  Backup) só abrem depois de digitar a senha — em **todos os aparelhos, inclusive no computador do
+  caixa**. (O PIN dos celulares é outra coisa: o computador-servidor nunca pede PIN.)
+- Depois de digitar, ele **bloqueia sozinho** ao sair do Dashboard, ao fechar ou recarregar a
+  página e depois de **5 minutos sem mexer**. Também tem o botão **Bloquear**.
+- O resto continua livre para a equipe: abrir e fechar comandas, imprimir, Histórico e marcar se
+  o cliente pagou os 10%.
+- Errou a senha 5 vezes seguidas: aquele aparelho espera 1 minuto (e mais, se continuar errando).
+- Para **trocar** ou **remover** a senha é preciso digitar a atual. Trocar a senha bloqueia o
+  Dashboard em todos os aparelhos.
+- Use uma senha que a equipe não saiba — o sistema não aceita a mesma do PIN dos celulares. No
+  computador, o navegador não oferece para "salvar a senha".
+- A senha não vai junto no arquivo de backup: num computador novo, crie de novo.
+
+**Esqueceu a senha?** No computador do restaurante, abra a pasta do sistema (a que tem o
+`iniciar.bat`), clique na barra de endereço da pasta, digite `cmd` e aperte Enter. Na janela preta
+que abrir, digite o comando abaixo e aperte Enter:
+
+```
+node dist\server.mjs --remover-senha-admin
+```
+
+A senha é apagada (pode ser com o sistema aberto) e o Dashboard volta a abrir sem senha; depois é
+só criar uma nova. No Linux/macOS, dentro da pasta: `node dist/server.mjs --remover-senha-admin`.
+
 ## Cardápio digital (para os clientes)
 
 Uma página com o cardápio para o cliente abrir no celular pelo QR code: o **banner**, o **logo**, o
@@ -202,7 +233,7 @@ celular no Wi-Fi sozinho. Imprima na impressora comum (não na térmica), em tam
 ## Instalação (Windows)
 
 1. Instale o **Node.js LTS** (versão 22.13 ou mais nova): https://nodejs.org
-2. Copie o pacote **`QuickOrder-v2.9.0.zip`** para o computador do restaurante e extraia onde quiser,
+2. Copie o pacote **`QuickOrder-v2.10.0.zip`** para o computador do restaurante e extraia onde quiser,
    por exemplo `C:\QuickOrder`. (Para gerar o pacote a partir do código: `npm run package`.)
 3. Dê dois cliques em **`iniciar.bat`**.
    - Se o Windows perguntar sobre o firewall, marque **redes privadas e públicas** e clique em
@@ -236,6 +267,7 @@ Dicas:
 
 - Defina um **PIN de acesso** (Configurações → Aparelhos) para que clientes no Wi-Fi do restaurante não
   abram o sistema. O celular pede o PIN só uma vez; o PC-servidor nunca pede.
+- Para esconder as vendas da equipe, use a [senha do administrador](#senha-do-administrador).
 - Dê um nome a cada aparelho ("Celular do caixa") — ele aparece nas comandas e na lista de
   aparelhos conectados.
 - O endereço não tem mais o `:3000` quando a porta 80 do computador está livre:
@@ -323,7 +355,7 @@ comandas.
 - Banco: `data/quick-order.db` (SQLite).
 - Cópia automática por dia em `data/backups/` (mantém os últimos 30 dias).
 - Backup manual (arquivo `.json` com tudo, inclusive as fotos do cardápio digital) em
-  **Configurações → Backup**.
+  **Configurações → Backup** (com [senha do administrador](#senha-do-administrador), pede a senha).
 
 ## Atualizar
 

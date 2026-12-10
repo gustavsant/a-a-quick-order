@@ -217,6 +217,14 @@ export interface OrdersPage {
   sum: number; // soma dos totais que batem com o filtro
 }
 
+/** Senha do administrador (protege o Dashboard e o backup) */
+export interface AdminStatus {
+  /** existe senha definida */
+  enabled: boolean;
+  /** liberado neste aparelho agora (sem senha definida, sempre true) */
+  unlocked: boolean;
+}
+
 export interface Stats {
   today: number;
   week: number;

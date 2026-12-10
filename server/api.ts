@@ -25,7 +25,7 @@ import type { MdnsResponder } from "./mdns";
 import { PrintQueue } from "./printer/queue";
 import { listSystemPrinters } from "./printer/transports";
 
-export const VERSION = "2.9.0";
+export const VERSION = "2.10.0";
 
 export interface AppContext {
   store: Store;
@@ -99,6 +99,8 @@ class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** "admin" = precisa da senha do administrador (o app mostra a tela de senha) */
+    public code?: string,
   ) {
     super(message);
   }
@@ -542,6 +544,44 @@ export function createApiHandler(ctx: AppContext) {
       // ---- daqui pra baixo precisa estar autorizado
       if (!auth.isAuthorized(req)) throw new HttpError(401, "PIN necessário");
 
+      /** Dashboard e backup: com senha do administrador, só quem digitou a senha (vale até no PC-servidor). */
+      const requireAdmin = () => {
+        if (!auth.isAdmin(req))
+          throw new HttpError(403, "Digite a senha do administrador", "admin");
+      };
+
+      // ---- senha do administrador
+      if (p === "/api/admin" && method === "GET") {
+        send(res, 200, { enabled: auth.adminRequired, unlocked: auth.isAdmin(req) });
+        return true;
+      }
+      if (p === "/api/admin/login" && method === "POST") {
+        const body = parse(z.object({ password: z.string().max(128) }), await readBody(req));
+        const err = auth.adminLogin(req, res, body.password);
+        if (err) throw new HttpError(err.status, err.error);
+        send(res, 200, { ok: true });
+        return true;
+      }
+      if (p === "/api/admin/logout" && method === "POST") {
+        auth.adminLogout(req, res);
+        send(res, 200, { ok: true });
+        return true;
+      }
+      if (p === "/api/admin/password" && method === "PUT") {
+        const body = parse(
+          z.object({
+            current: z.string().max(128).optional(),
+            password: z.string().max(64, "use no máximo 64 caracteres").nullable(),
+          }),
+          await readBody(req),
+        );
+        const err = auth.setAdminPassword(req, body.current, body.password);
+        if (err) throw new HttpError(err.status, err.error);
+        hub.broadcast({ type: "settings" });
+        send(res, 200, { ok: true });
+        return true;
+      }
+
       if (p === "/api/events" && method === "GET") {
         hub.connect(req, res, {
           deviceId: dev.id || `anon-${clientIp(req)}`,
@@ -795,6 +835,7 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       if (p === "/api/tips" && method === "GET") {
+        requireAdmin();
         // datas "YYYY-MM-DD" (ou meses "YYYY-MM"); inválido ou vazio = mês atual
         const today = localDateKey();
         const date = (v: string | null, end: boolean) => {
@@ -826,6 +867,7 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       if (p === "/api/insights" && method === "GET") {
+        requireAdmin();
         const today = localDateKey();
         const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : today);
         let from = day(url.searchParams.get("from"));
@@ -839,6 +881,7 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       if (p === "/api/stats" && method === "GET") {
+        requireAdmin();
         const today = localDateKey();
         const from = url.searchParams.get("from") || today;
         const to = url.searchParams.get("to") || today;
@@ -898,6 +941,8 @@ export function createApiHandler(ctx: AppContext) {
       }
 
       if (p === "/api/backup") {
+        // o backup tem todas as vendas, e restaurar apaga as comandas: coisa do administrador
+        requireAdmin();
         if (method === "GET") {
           const name = `backup-${store
             .getSettings()
@@ -932,7 +977,8 @@ export function createApiHandler(ctx: AppContext) {
         res.end();
         return true;
       }
-      if (e instanceof HttpError) send(res, e.status, { error: e.message });
+      if (e instanceof HttpError)
+        send(res, e.status, { error: e.message, ...(e.code ? { code: e.code } : {}) });
       else if (e instanceof NotFoundError) send(res, 404, { error: e.message });
       else if (e instanceof InvalidError) send(res, 400, { error: e.message });
       else if (e instanceof ClosedError) send(res, 409, { error: e.message, current: e.current });

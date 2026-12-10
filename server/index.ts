@@ -9,6 +9,8 @@
  *        [--porta-curta false] [--nome-fixo false]
  *  (ou variáveis de ambiente PORT e DATA_DIR)
  *
+ * Esqueceu a senha do administrador: node dist/server.mjs --remover-senha-admin
+ *
  * Para os celulares acharem o computador com facilidade, ele também atende:
  *  - na porta 80, se estiver livre: http://192.168.0.15 (sem ":3000")
  *  - pelo nome fixo http://<nome-do-restaurante>.local (mDNS), que não muda
@@ -22,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderUnicodeCompact } from "uqr";
 import { createApiHandler, createContext, lanUrls, VERSION } from "./api";
+import { removeAdminPassword } from "./auth";
 import { startAutoBackup } from "./backup";
 import { MdnsResponder, mdnsName } from "./mdns";
 
@@ -50,6 +53,23 @@ const dataDir = path.resolve(arg("data") ?? process.env.DATA_DIR ?? "data");
 const shouldOpen = arg("open") === "true" || process.env.OPEN_BROWSER === "1";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDir = path.join(here, "client");
+
+// esqueceu a senha do administrador: apaga a senha e sai (o sistema pode estar aberto)
+if (process.argv.includes("--remover-senha-admin")) {
+  const r = removeAdminPassword(dataDir);
+  if (r === "no-data") {
+    console.error(`\n  Não achei os dados do sistema em ${dataDir}`);
+    console.error("  Rode o comando dentro da pasta do sistema (a que tem o iniciar.bat).\n");
+    process.exit(1);
+  }
+  console.log(
+    r === "removed"
+      ? "\n  Senha do administrador removida. O Dashboard abre sem senha;" +
+          "\n  crie uma nova em Configurações → Aparelhos → Senha do administrador.\n"
+      : "\n  Não havia senha do administrador definida.\n",
+  );
+  process.exit(0);
+}
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
